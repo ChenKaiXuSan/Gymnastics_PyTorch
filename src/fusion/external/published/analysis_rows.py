@@ -27,15 +27,22 @@ import math
 import statistics
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 import torch
 
-from common.paths import PROJECT_ROOT
+from common.paths import DATA_ROOT, PROJECT_ROOT
 from fusion.measurement import per_cycle_extremes, trunk_twist
 from fusion.metrics import per_joint_error
 
-COHORT_ELDERLY_MIN = 58  # private ids: 1-57 students, 58-137 elderly (src/configs/shared/folds)
+def private_cohorts() -> dict[str, str]:
+    """Use the same reconciled source records as the cohort analysis."""
+    from fusion.analysis.cohort_cycle.cohorts import load_cohort_records
+
+    root = DATA_ROOT / "raw" / "person"
+    return {r.person_id: r.cohort for r in load_cohort_records(
+        root / "student_id_mapping.csv", root / "organize_from_dropbox_20260718.csv"
+    )}
 
 
 def frame_errors(pose: torch.Tensor, reference: torch.Tensor, usable: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -46,7 +53,7 @@ def frame_errors(pose: torch.Tensor, reference: torch.Tensor, usable: torch.Tens
     return total / count.clamp_min(1), count > 0
 
 
-def frame_strata(batch: dict[str, Any], dataset: str) -> dict[str, list[list[str]]]:
+def frame_strata(batch: dict[str, Any], dataset: str, *, cohorts: Mapping[str, str] | None = None) -> dict[str, list[list[str]]]:
     """Per-frame strata labels (``[B][T]``) that never look at the reference.
 
     The window-level version of this was useless: a window spans two whole
@@ -62,9 +69,15 @@ def frame_strata(batch: dict[str, Any], dataset: str) -> dict[str, list[list[str
     phase = batch.get("phase")
     if phase is not None:
         centre = phase[..., 0] if phase.dim() == 3 else phase
-        # phase is the cycle coordinate in [0, 1): 0 and 1 are the turn-arounds, 0.5 mid-swing.
-        distance = torch.minimum(centre % 1.0, 1.0 - (centre % 1.0))
-        labels["phase_region"] = [["turn-around" if v < 0.15 else ("mid-swing" if v > 0.35 else "between") for v in row] for row in distance.tolist()]
+        # Both 0 and 0.5 are turns. Thresholds are in half-cycle units.
+        half_phase = (2 * centre) % 1.0
+        distance = torch.minimum(half_phase, 1.0 - half_phase)
+        known = batch.get("phase_valid", torch.zeros_like(frame_mask)) & frame_mask
+        known = known & (batch.get("half_index", torch.full_like(centre, -1)) >= 0)
+        labels["phase_region"] = [[
+            ("unknown" if not valid else "turn-around" if v < 0.15 else "mid-swing" if v > 0.35 else "between")
+            for v, valid in zip(row, mask)
+        ] for row, mask in zip(distance.tolist(), known.tolist())]
     speed = None
     delta_t = batch.get("delta_t")
     if delta_t is not None:
@@ -74,12 +87,17 @@ def frame_strata(batch: dict[str, Any], dataset: str) -> dict[str, list[list[str
         quantiles = torch.quantile(motion[frame_mask].flatten(), torch.tensor([0.33, 0.66])) if bool(frame_mask.any()) else torch.tensor([0.0, 0.0])
         labels["speed"] = [["slow" if v < float(quantiles[0]) else ("fast" if v > float(quantiles[1]) else "medium") for v in row] for row in speed.tolist()]
     if dataset == "gymnastics":
-        labels["cohort"] = [[("elderly" if int(s) >= COHORT_ELDERLY_MIN else "student")] * frames for s in batch["subject_id"]]
+        if cohorts is None:
+            raise ValueError("private cohort mapping is required")
+        ids = [str(int(s)) for s in batch["subject_id"]]
+        if any(s not in cohorts or cohorts[s] not in {"elderly", "student"} for s in ids):
+            raise ValueError("subject missing from the validated cohort mapping")
+        labels["cohort"] = [[cohorts[s]] * frames for s in ids]
     return labels
 
 
 def stratified(dataset: str, run_dir: Path, *, joints: Sequence[str] | None, device: str = "cuda", folds_dir: Path | None = None, extra: Sequence[str] = ()) -> dict[str, Any]:
-    """Model minus rule, per frame, grouped by stratum."""
+    """Rule minus model, per frame, grouped by stratum."""
     from omegaconf import OmegaConf
 
     from fusion.data import build_datamodule
@@ -89,6 +107,7 @@ def stratified(dataset: str, run_dir: Path, *, joints: Sequence[str] | None, dev
     from .model_rows import fold_checkpoint, load_module, model_predictor
 
     groups: dict[tuple[str, str], list[tuple[float, float]]] = defaultdict(list)
+    cohorts = private_cohorts() if dataset == "gymnastics" else None
     for fold in fold_files(dataset, folds_dir):
         cfg = compose_config(data_overrides(dataset, fold, extra))
         datamodule = build_datamodule(OmegaConf.to_container(cfg.data, resolve=True))  # type: ignore[arg-type]
@@ -113,7 +132,7 @@ def stratified(dataset: str, run_dir: Path, *, joints: Sequence[str] | None, dev
             rule_error, ok_r = frame_errors(rule_pose, reference, usable)
             ok = (ok_m & ok_r & frame_mask).tolist()
             model_list, rule_list = model_error.tolist(), rule_error.tolist()
-            for name, labels in frame_strata(batch, dataset).items():
+            for name, labels in frame_strata(batch, dataset, cohorts=cohorts).items():
                 for b, row in enumerate(labels):
                     for t, label in enumerate(row):
                         if ok[b][t]:
@@ -185,7 +204,8 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - thin C
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dataset", required=True, choices=("gymnastics", "freeman", "fit3d"))
     parser.add_argument("--run", type=Path, required=True)
-    parser.add_argument("--what", default="strata,measurement", help="comma/plus-separated: strata, measurement, failures")
+    parser.add_argument("--what", default="strata,measurement", help="comma/plus-separated: strata, measurement, failures, native-measurement")
+    parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--joints", default="comparison12")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--folds-dir", type=Path, default=None)
@@ -193,12 +213,16 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - thin C
     args = parser.parse_args(list(argv) if argv is not None else None)
     joints = None if args.joints in ("all", "") else (list(COMPARISON_JOINTS) if args.joints == "comparison12" else [j for j in args.joints.replace("+", ",").split(",") if j])
     wanted = [w for w in args.what.replace("+", ",").split(",") if w]
-    root = output_root(args.run)
+    root = args.output_dir or output_root(args.run)
     root.mkdir(parents=True, exist_ok=True)
+    if "native-measurement" in wanted:
+        from fusion.analysis.native_measurement import evaluate_native
+        evaluate_native(args.dataset, args.run, root / "native_measurement", device=args.device,
+                        folds_dir=args.folds_dir, extra=list(args.override or []))
     if "strata" in wanted:
         payload = stratified(args.dataset, args.run, joints=joints, device=args.device, folds_dir=args.folds_dir, extra=list(args.override or []))
         (root / "strata.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        print(f"[analysis] {args.dataset} strata (model - rule, positive = model better):")
+        print(f"[analysis] {args.dataset} strata (rule - model, positive = model better):")
         for row in payload["strata"]:
             print(f"   {row['stratum']:16s} {row['level']:12s} n={row['frames']:7d}  model {row['model_mm']:6.2f}  rule {row['rule_mm']:6.2f}  diff {row['diff_mm']:+5.2f}  model better {row['model_better_frames']}/{row['frames']}")
     if "measurement" in wanted:

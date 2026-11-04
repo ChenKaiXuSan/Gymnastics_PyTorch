@@ -79,6 +79,7 @@ def _cohorts(path: Path) -> dict[str, str]:
 
 
 def export(run_dir: Path, output: Path, *, cohort_source: Path, device: str = "cuda", folds_dir: Path | None = None) -> dict[str, Any]:
+    from fusion.analysis.native_measurement import interpolate_cycle_residual
     from omegaconf import OmegaConf
 
     from fusion.data import build_datamodule
@@ -148,12 +149,8 @@ def export(run_dir: Path, output: Path, *, cohort_source: Path, device: str = "c
             face_frames = np.concatenate([np.asarray(t.face_map, dtype=np.int32) for t in trials])
             if len(cycle_ids) != len(native.cycle_bounds) or len(phased.cycle_bounds) != len(native.cycle_bounds):
                 raise ValueError(f"{key}: cycle bookkeeping differs between native and phase-normalised samples")
-            for (n0, n1), (p0, p1) in zip(native.cycle_bounds, phased.cycle_bounds):
-                t_native = native.timestamps[n0:n1]
-                t_phase = phased.timestamps[p0:p1]
-                for j in range(len(names)):
-                    for axis in range(3):
-                        fused[n0:n1, j, axis] += np.interp(t_native, t_phase, residual[p0:p1, j, axis])
+            fused += interpolate_cycle_residual(native.timestamps, native.cycle_bounds,
+                phased.timestamps, phased.cycle_bounds, residual)
             fps = float(native.metadata.get("fps", 0.0)) or float(1.0 / np.median(np.diff(native.timestamps)))
             frame_index = face_frames if len(face_frames) == native.num_frames else np.arange(native.num_frames, dtype=np.int32)
             rule70, rule_ok = _to_mhr70(rule, rule_valid, names)

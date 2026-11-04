@@ -455,6 +455,7 @@ def make_parser() -> argparse.ArgumentParser:
     an.add_argument("--dataset", required=True, choices=("gymnastics", "freeman", "fit3d"))
     an.add_argument("--run", type=Path, required=True)
     an.add_argument("--what", default="strata,measurement")
+    an.add_argument("--output-dir", type=Path, default=None)
     an.add_argument("--joints", default="comparison12")
     an.add_argument("--device", default="cuda")
     an.add_argument("--folds-dir", type=Path, default=None)
@@ -537,6 +538,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         from .analysis_rows import main as analysis_main
 
         argv2 = ["--dataset", args.dataset, "--run", str(args.run), "--what", args.what, "--joints", args.joints, "--device", args.device]
+        if args.output_dir:
+            argv2 += ["--output-dir", str(args.output_dir)]
         if args.folds_dir:
             argv2 += ["--folds-dir", str(args.folds_dir)]
         if args.override:

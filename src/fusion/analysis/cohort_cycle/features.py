@@ -151,6 +151,21 @@ def angular_jerk(
     return float(np.log(dimensionless + epsilon))
 
 
+def trunk_motion_scalars(theta: np.ndarray, omega: np.ndarray, timestamps: np.ndarray) -> dict[str, float | None]:
+    """The three trunk descriptors shared by cohort analysis and validation."""
+    angle = np.unwrap(np.asarray(theta, dtype=np.float64))
+    angular_velocity = np.asarray(omega, dtype=np.float64)
+    try:
+        jerk_value: float | None = angular_jerk(angle, timestamps)
+    except ValueError:
+        jerk_value = None
+    return {
+        "trunk_axial_rotation_rom": float(np.quantile(angle, .95) - np.quantile(angle, .05)),
+        "angular_speed_p95": float(np.quantile(np.abs(angular_velocity), .95)),
+        "log_dimensionless_angular_jerk": jerk_value,
+    }
+
+
 def compute_core_scalars(
     theta: np.ndarray,
     omega: np.ndarray,
@@ -177,24 +192,14 @@ def compute_core_scalars(
     tilt = trunk_tilt_trajectory(points)
     wrist_angle = wrist_lead_trajectory(points, direction_sign)
 
-    try:
-        jerk_value: float | None = angular_jerk(angle, time)
-    except ValueError:
-        jerk_value = None
     return {
-        "trunk_axial_rotation_rom": float(
-            np.quantile(angle, 0.95) - np.quantile(angle, 0.05)
-        ),
-        "angular_speed_p95": float(
-            np.quantile(np.abs(angular_velocity), 0.95)
-        ),
+        **trunk_motion_scalars(angle, angular_velocity, time),
         "peak_rotation_phase": peak_rotation_phase(angle),
         "trunk_tilt_p95": float(np.quantile(np.abs(tilt), 0.95)),
         "wrist_lead_p95": float(
             np.quantile(np.abs(wrist_angle), 0.95)
         ),
         "cycle_duration": float(time[-1] - time[0]),
-        "log_dimensionless_angular_jerk": jerk_value,
     }
 
 
