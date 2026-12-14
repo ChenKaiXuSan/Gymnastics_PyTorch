@@ -8,9 +8,13 @@ and for two disjoint halves (to measure how much the descriptors differ when
 the cameras differ).
 
 Per joint and frame: detections with score >= 0.35 are undistorted with the
-RX0 calibration; every camera pair proposes a linear triangulation; the
-proposal with the most cameras within 20 px (ties: lowest mean reprojection
-error) defines the inliers, which are then triangulated together.
+RX0 calibration. Two variants are computed. ``gated``: every camera pair
+proposes a linear triangulation; the proposal with the most cameras within
+20 px (ties: lowest mean reprojection error) defines the inliers, which are
+then triangulated together. ``ungated``: one linear triangulation over every
+confident detection. The gated variant fails the re-implementation check for
+the derivative descriptors (its inlier set switches between frames), so both
+are reported (protocol deviations log, 11).
 """
 
 from __future__ import annotations
@@ -30,6 +34,9 @@ RING = tuple(f"CAM{i}" for i in range(1, 11))
 HALVES = {"half_a": ("CAM1", "CAM3", "CAM5", "CAM7", "CAM9"), "half_b": ("CAM2", "CAM4", "CAM6", "CAM8", "CAM10")}
 MIN_SCORE = 0.35
 GATE_PX = 20.0
+VARIANTS: dict[str, float | None] = {"ungated": None, "gated": GATE_PX}
+#: The variant whose split-half difference is used by the wording rule of protocol section 4.
+FLOOR_VARIANT = "ungated"
 CALIBRATION = Path("calibration/rx0_calibration_20261204/03_solution/cameras")
 
 
@@ -73,15 +80,21 @@ def _dlt(normalised: np.ndarray, weights: np.ndarray, projections: np.ndarray) -
     return points
 
 
-def triangulate(points2d: np.ndarray, scores: np.ndarray, cameras: Sequence[dict[str, np.ndarray]], *, min_score: float = MIN_SCORE, gate_px: float = GATE_PX) -> tuple[np.ndarray, np.ndarray]:
-    """Pairwise-consensus triangulation.
+def triangulate(points2d: np.ndarray, scores: np.ndarray, cameras: Sequence[dict[str, np.ndarray]], *, min_score: float = MIN_SCORE, gate_px: float | None = GATE_PX) -> tuple[np.ndarray, np.ndarray]:
+    """Pairwise-consensus triangulation, or a plain linear one when ``gate_px`` is ``None``.
+
+    A hard gate makes cameras enter and leave the inlier set from frame to
+    frame (the trunk detections of side-on cameras sit 20-30 px from the
+    reference), which adds frame-to-frame jitter; the ungated solution over
+    every confident detection has no such switching.
 
     Args:
         points2d: ``[C, N, 2]`` distorted pixels.
         scores: ``[C, N]`` detection scores.
         cameras: The ``C`` calibrated cameras.
         min_score: Detections below this are not used.
-        gate_px: Reprojection distance that makes a camera an inlier.
+        gate_px: Reprojection distance that makes a camera an inlier;
+            ``None`` uses every detection that passes ``min_score``.
 
     Returns:
         ``(points [N, 3], inlier_views [N])``; NaN where fewer than two cameras agree.
@@ -90,6 +103,12 @@ def triangulate(points2d: np.ndarray, scores: np.ndarray, cameras: Sequence[dict
     usable = (scores >= min_score) & np.isfinite(points2d).all(axis=-1)
     normalised = np.stack([_normalised(np.nan_to_num(points2d[c]), cameras[c]) for c in range(count)])
     projections = np.stack([np.hstack([camera["R"], camera["t"].reshape(3, 1)]) for camera in cameras])
+
+    if gate_px is None:
+        views = usable.sum(axis=0)
+        points = _dlt(normalised, usable.astype(np.float64), projections)
+        points[views < 2] = np.nan
+        return points, views
 
     def reprojection(points: np.ndarray) -> np.ndarray:
         finite = np.isfinite(points).all(axis=1)
@@ -133,11 +152,11 @@ def load_detections(take: LabTake, cameras: Sequence[str], joints: Sequence[int]
     return np.stack(points), np.stack(scores)
 
 
-def triangulate_take(take: LabTake, cameras: Sequence[str], joints: Sequence[int], root: Path = LAB_VALIDATION_ROOT) -> tuple[np.ndarray, np.ndarray]:
+def triangulate_take(take: LabTake, cameras: Sequence[str], joints: Sequence[int], root: Path = LAB_VALIDATION_ROOT, *, gate_px: float | None = GATE_PX) -> tuple[np.ndarray, np.ndarray]:
     """Row-indexed ``[rows, 70, 3]`` triangulation of ``joints`` from ``cameras`` (NaN elsewhere) and inlier counts ``[rows, 70]``."""
     points2d, scores = load_detections(take, cameras, joints, root)
     count, rows, number, _ = points2d.shape
-    flat, views = triangulate(points2d.reshape(count, rows * number, 2), scores.reshape(count, rows * number), [load_camera(name, root) for name in cameras])
+    flat, views = triangulate(points2d.reshape(count, rows * number, 2), scores.reshape(count, rows * number), [load_camera(name, root) for name in cameras], gate_px=gate_px)
     points = np.full((rows, 70, 3), np.nan)
     inliers = np.zeros((rows, 70), dtype=np.int64)
     points[:, list(joints)] = flat.reshape(rows, number, 3)

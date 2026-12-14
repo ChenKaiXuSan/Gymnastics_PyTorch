@@ -118,7 +118,9 @@ def outcome_wording(better: int, participants: int, estimate: float, ci95: Seque
     favour; an interval that excludes zero against the model is reported as
     such instead of counting towards "mixed" (protocol deviations log, 1).
     """
-    majority = participants >= 5 and better >= 4 or participants < 5 and better == participants
+    if participants < 5:
+        return "not assessed (the rule is defined for five participants)"
+    majority = better >= 4
     excludes_zero_in_favour = ci95[0] > 0
     if majority and excludes_zero_in_favour:
         return "lower error than this source in this sample"

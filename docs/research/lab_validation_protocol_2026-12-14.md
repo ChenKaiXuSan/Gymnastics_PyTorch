@@ -269,3 +269,40 @@ field-input result existed.
 10. **SAM3D rerun.** An eight-row smoke job ran on the first rows of P01
     while that take's full job was starting; every input file is verified
     readable before the analysis (`benchmark-lab sam3d --check`).
+
+### 2026-12-14, second entry, still before the primary inputs were complete
+
+Made after the second pass of the independent review, which re-ran analysis D
+on the scratch cycles. Analysis D uses the ten reference cameras and the
+cycle boundaries only; no pose source enters it.
+
+11. **Reference noise (section 7): triangulation without the gate, and a
+    correction of item 7.** The gated triangulation fails the check that
+    section 7 itself prescribes. With all ten cameras it reproduces the
+    packaged reference's joint positions (median 9–12 mm) but not its
+    derivative descriptors: speed P95 365 deg/s against 147 deg/s under the
+    100 ms filter. The cause is the hard gate. The packaged reference
+    reprojects 20–30 px from the trunk detections of side-on cameras, so
+    cameras enter and leave the inlier set from frame to frame (median
+    frame-to-frame step of the trunk angle 3.3° gated, 1.1° ungated, 0.95°
+    packaged). The statement in item 7 that a plain gate lets an outlier
+    camera spoil the solution was not tested and is withdrawn.
+    - Both variants are now computed and reported: *gated* (as first written)
+      and *ungated* (one linear triangulation over every detection with score
+      ≥ 0.35). On the scratch cycles the ungated all-camera triangulation
+      gives speed P95 142 deg/s against 147 deg/s.
+    - The split-half difference used by the noise rule of section 4 is the
+      ungated one. The gated value is tabulated next to it, and the table
+      shows whether each comparison falls below either.
+    - The split-half difference is not only random error: on the scratch
+      cycles most of the gated ROM difference was a same-sign offset between
+      the two camera halves. The results therefore call it the dependence of
+      the reference's descriptors on the cameras used.
+    - Not applied: the package's rule that drops detections within 20 px of
+      the image border.
+12. **Noise rule in the tables.** The comparison table carries the wording
+    before the noise rule, whether the difference is below each split-half
+    difference, and the wording after the rule ("within the reference's
+    noise"). The stored `summary.json` keeps the wording before the rule.
+13. **Fewer than five participants.** The wording rule is not evaluated for a
+    group with fewer than five participants (the single non-standard take).

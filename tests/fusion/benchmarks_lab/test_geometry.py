@@ -96,3 +96,19 @@ def test_triangulation_needs_two_confident_cameras():
     scores[0] = 1.0
     recovered, views = gt_noise.triangulate(image, scores, cameras)
     assert np.isnan(recovered).all() and (views == 0).all()
+
+
+def test_ungated_triangulation_uses_every_confident_detection():
+    cameras = _ring()
+    points = np.random.default_rng(5).uniform(-0.4, 0.4, (12, 3))
+    image = np.stack([gt_noise.project(points, camera) for camera in cameras])
+    scores = np.ones(image.shape[:2])
+    scores[1] = 0.1  # below the score threshold: not used
+    image[1] += 300.0
+    recovered, views = gt_noise.triangulate(image, scores, cameras, gate_px=None)
+    assert np.allclose(recovered, points, atol=1e-4) and (views == len(cameras) - 1).all()
+    shifted = image.copy()
+    shifted[2] += 15.0  # a confident camera 15 px off moves the ungated solution; nothing is dropped
+    moved, views = gt_noise.triangulate(shifted, scores, cameras, gate_px=None)
+    assert (views == len(cameras) - 1).all() and np.linalg.norm(moved - points, axis=1).min() > 1e-3
+    assert gt_noise.FLOOR_VARIANT in gt_noise.VARIANTS and gt_noise.VARIANTS["ungated"] is None

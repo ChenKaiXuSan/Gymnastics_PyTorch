@@ -166,7 +166,11 @@ def run_sync_sensitivity(output: Path, takes: Sequence[LabTake], shifts: Sequenc
 
 
 def run_gt_noise(output: Path, takes: Sequence[LabTake]) -> dict[str, Any]:
-    """Analysis D: re-triangulate the major joints from camera subsets and compare the descriptors."""
+    """Analysis D: re-triangulate the major joints from camera subsets and compare the descriptors.
+
+    Both triangulation variants of :mod:`fusion.benchmarks.lab.gt_noise` are
+    run; ``floor_variant`` names the one the wording rule uses.
+    """
     import pandas as pd
 
     from . import gt_noise
@@ -176,36 +180,39 @@ def run_gt_noise(output: Path, takes: Sequence[LabTake]) -> dict[str, Any]:
     joints = major_joint_indices()
     cycle_root = output / "cycles"
     packaged = {take.subject_id: load_packaged_reference(take) for take in takes}
-    triangulated: dict[str, dict[str, np.ndarray]] = {"all10": {}, "half_a": {}, "half_b": {}}
-    positions: dict[str, Any] = {}
     trunk = {"left-shoulder": 5, "right-shoulder": 6, "left-hip": 9, "right-hip": 10}
-    for take in takes:
-        for name, cameras in (("all10", gt_noise.RING), *gt_noise.HALVES.items()):
-            triangulated[name][take.subject_id], _ = gt_noise.triangulate_take(take, cameras, joints)
-        rows, _, _ = cycle_frames(cycle_root, take.subject_id)
-        positions[take.subject_id] = {
-            joint: {
-                "all10_vs_packaged_median_mm": float(1000 * np.nanmedian(np.linalg.norm(triangulated["all10"][take.subject_id][rows, index] - packaged[take.subject_id][rows, index], axis=1))),
-                "half_a_vs_half_b_median_mm": float(1000 * np.nanmedian(np.linalg.norm(triangulated["half_a"][take.subject_id][rows, index] - triangulated["half_b"][take.subject_id][rows, index], axis=1))),
-            }
-            for joint, index in trunk.items()
-        }
-        print(f"[lab/gt-noise] {take.subject_id}: triangulated", flush=True)
     subjects = [take.subject_id for take in takes]
     groups = _groups(takes)
     target = output / "results" / "gt_noise"
     target.mkdir(parents=True, exist_ok=True)
-    result: dict[str, Any] = {"cameras": {"all10": list(gt_noise.RING), **{k: list(v) for k, v in gt_noise.HALVES.items()}}, "joint_positions": positions, "comparisons": {}}
-    comparisons = {
-        "half_a_vs_half_b": ({"half_a": triangulated["half_a"]}, triangulated["half_b"]),
-        "all10_vs_packaged": ({"all10": triangulated["all10"]}, packaged),
-        "halves_vs_packaged": ({"half_a": triangulated["half_a"], "half_b": triangulated["half_b"]}, packaged),
-    }
-    for name, (sources, reference) in comparisons.items():
-        rows, exclusions = compare_row_sources(sources, reference, cycle_root, subjects)
-        pd.DataFrame(rows).to_csv(target / f"{name}_cycles.csv", index=False)
-        pd.DataFrame(exclusions).to_csv(target / f"{name}_exclusions.csv", index=False)
-        result["comparisons"][name] = {group: summarize_sources(rows, members) for group, members in groups.items() if members}
+    result: dict[str, Any] = {"cameras": {"all10": list(gt_noise.RING), **{k: list(v) for k, v in gt_noise.HALVES.items()}}, "floor_variant": gt_noise.FLOOR_VARIANT, "variants": {}}
+    for variant, gate in gt_noise.VARIANTS.items():
+        triangulated: dict[str, dict[str, np.ndarray]] = {"all10": {}, "half_a": {}, "half_b": {}}
+        positions: dict[str, Any] = {}
+        for take in takes:
+            for name, cameras in (("all10", gt_noise.RING), *gt_noise.HALVES.items()):
+                triangulated[name][take.subject_id], _ = gt_noise.triangulate_take(take, cameras, joints, gate_px=gate)
+            rows, _, _ = cycle_frames(cycle_root, take.subject_id)
+            positions[take.subject_id] = {
+                joint: {
+                    "all10_vs_packaged_median_mm": float(1000 * np.nanmedian(np.linalg.norm(triangulated["all10"][take.subject_id][rows, index] - packaged[take.subject_id][rows, index], axis=1))),
+                    "half_a_vs_half_b_median_mm": float(1000 * np.nanmedian(np.linalg.norm(triangulated["half_a"][take.subject_id][rows, index] - triangulated["half_b"][take.subject_id][rows, index], axis=1))),
+                }
+                for joint, index in trunk.items()
+            }
+            print(f"[lab/gt-noise] {variant} {take.subject_id}: triangulated", flush=True)
+        comparisons = {
+            "half_a_vs_half_b": ({"half_a": triangulated["half_a"]}, triangulated["half_b"]),
+            "all10_vs_packaged": ({"all10": triangulated["all10"]}, packaged),
+            "halves_vs_packaged": ({"half_a": triangulated["half_a"], "half_b": triangulated["half_b"]}, packaged),
+        }
+        entry: dict[str, Any] = {"gate_px": gate, "joint_positions": positions, "comparisons": {}}
+        for name, (sources, reference) in comparisons.items():
+            rows, exclusions = compare_row_sources(sources, reference, cycle_root, subjects)
+            pd.DataFrame(rows).to_csv(target / f"{variant}_{name}_cycles.csv", index=False)
+            pd.DataFrame(exclusions).to_csv(target / f"{variant}_{name}_exclusions.csv", index=False)
+            entry["comparisons"][name] = {group: summarize_sources(rows, members) for group, members in groups.items() if members}
+        result["variants"][variant] = entry
     return _write(target / "summary.json", result)
 
 

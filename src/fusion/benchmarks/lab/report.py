@@ -45,7 +45,9 @@ def cycles_table(output: Path, field: dict) -> str:
             continue
         record = json.loads(path.read_text(encoding="utf-8"))
         lab = record["metadata"]["lab"]
-        group = field["groups"]["standard" if take.standard else "nonstandard"]
+        group = field["groups"].get("standard" if take.standard else "nonstandard")
+        if group is None:
+            continue
         eligible = group["eligible_cycles"].get(take.subject_id, 0)
         excluded = [f"cycle {e['cycle']} ({e['reason']})" for e in group["excluded_cycles_native"] if str(e["subject"]) == take.subject_id]
         lengths = [c["face_video_frames"]["end"] - c["face_video_frames"]["start"] for c in record["cycles"]]
@@ -73,22 +75,37 @@ def participants_table(native: dict, key: str = "error") -> str:
     return _table(["Descriptor", "Source", *[label(s) for s in subjects]], rows)
 
 
-def comparisons_table(native: dict, noise: dict | None = None) -> str:
+NOISE_WORDING = "within the reference's noise"
+
+
+def reported_wording(comparison: dict, floor: float | None) -> str:
+    """The protocol's wording after its noise rule: a difference below the split-half difference is within the reference's noise."""
+    if floor is not None and abs(comparison["other_minus_model_participant_mean"]) < floor:
+        return NOISE_WORDING
+    return comparison["wording"]
+
+
+def comparisons_table(native: dict, floors: dict[str, dict[str, float]] | None = None, floor_variant: str | None = None) -> str:
+    """Full model against each other source; ``floors`` maps a triangulation variant to the split-half difference per descriptor."""
     names = dict(SOURCES)
     digits = {m: d for m, _, d in METRICS}
     labels = {m: n for m, n, _ in METRICS}
+    floors = floors or {}
     rows = []
     for comparison in native["comparisons"]:
         metric, d = comparison["metric"], digits[comparison["metric"]]
         mixed = comparison["mixed_model"]
         wald = mixed.get("ci95_wald_normal")
         row = [labels[metric], names[comparison["other"]], f"{comparison['model_better_participants']}/{comparison['participants']}", _f(comparison["other_minus_model_participant_mean"], d), f"{_f(mixed['estimate'], d)} [{_f(mixed['ci95'][0], d)}, {_f(mixed['ci95'][1], d)}]", "n/a" if wald is None else f"[{_f(wald[0], d)}, {_f(wald[1], d)}]", comparison["wording"]]
-        if noise is not None:
-            floor = noise.get(metric)
-            row.append("n/a" if floor is None else ("yes" if abs(comparison["other_minus_model_participant_mean"]) < floor else "no"))
+        for variant, floor in floors.items():
+            value = floor.get(metric)
+            row.append("n/a" if value is None else f"{'yes' if abs(comparison['other_minus_model_participant_mean']) < value else 'no'} ({_f(value, d)})")
+        if floors:
+            row.append(reported_wording(comparison, floors.get(floor_variant, {}).get(metric)))
         rows.append(row)
-    header = ["Descriptor", "Compared with", "Participants with lower model error", "Other - model (participant mean)", "Mixed model estimate [95% CI, t]", "Wald interval (normal)", "Protocol wording"]
-    return _table(header + (["Smaller than split-half difference"] if noise is not None else []), rows)
+    header = ["Descriptor", "Compared with", "Participants with lower model error", "Other - model (participant mean)", "Mixed model estimate [95% CI, t]", "Wald interval (normal)", "Wording before the noise rule"]
+    header += [f"Below the split-half difference, {variant} (value)" for variant in floors]
+    return _table(header + ([f"Reported as (noise rule, {floor_variant} floor)"] if floors else []), rows)
 
 
 def agreement_table(native: dict) -> str:
@@ -194,23 +211,27 @@ def sync_tables(estimation: dict | None, sensitivity: dict | None) -> str:
     return "\n".join(parts)
 
 
-def noise_tables(noise: dict) -> tuple[str, dict[str, float]]:
-    parts = []
-    rows = [[label(s), *[f"{_f(e[j]['all10_vs_packaged_median_mm'], 1)} / {_f(e[j]['half_a_vs_half_b_median_mm'], 1)}" for j in ("left-shoulder", "right-shoulder", "left-hip", "right-hip")]] for s, e in noise["joint_positions"].items()]
-    parts.append("Trunk joint positions, median distance in mm (all ten cameras re-triangulated against the packaged reference / half A against half B):\n\n" + _table(["Take", "Left shoulder", "Right shoulder", "Left hip", "Right hip"], rows))
-    rows, floor = [], {}
-    names = {"half_a_vs_half_b": ("half_a", "Half A against half B"), "all10_vs_packaged": ("all10", "All ten cameras (per frame) against the packaged reference")}
-    for comparison, (variant, name) in names.items():
-        standard = noise["comparisons"][comparison]["standard"]
-        for protocol, protocol_name in MEASUREMENTS:
-            if protocol not in standard or variant not in standard[protocol]:
-                continue
-            entry = standard[protocol][variant]
-            rows.append([name, protocol_name, entry["cycles"], *[f"{_f(entry[m]['abs_difference_mean_of_participants'], d)} ({_f(entry[m]['signed_difference_mean_of_participants'], d)})" for m, _, d in METRICS], *[f"{_f(entry[m]['value_mean'], d)} / {_f(entry[m]['reference_mean'], d)}" for m, _, d in METRICS]])
-            if comparison == "half_a_vs_half_b" and protocol == "savgol100ms":
-                floor = {m: entry[m]["abs_difference_mean_of_participants"] for m, _, _ in METRICS}
-    parts.append("Descriptor differences, mean of participants: absolute (signed); then the two means being compared:\n\n" + _table(["Comparison", "Measurement", "Cycles", "ROM (deg)", "Speed P95 (deg/s)", "Log jerk", "ROM means", "Speed means", "Jerk means"], rows))
-    return "\n".join(parts), floor
+def noise_tables(noise: dict) -> tuple[str, dict[str, dict[str, float]]]:
+    """Analysis D for every triangulation variant; also the split-half difference per variant and descriptor."""
+    parts, floors = [], {}
+    titles = {"ungated": "Ungated (every detection with score >= 0.35)", "gated": "Gated (pairwise consensus, 20 px)"}
+    for variant, block in noise["variants"].items():
+        title = titles.get(variant, variant)
+        rows = [[label(s), *[f"{_f(e[j]['all10_vs_packaged_median_mm'], 1)} / {_f(e[j]['half_a_vs_half_b_median_mm'], 1)}" for j in ("left-shoulder", "right-shoulder", "left-hip", "right-hip")]] for s, e in block["joint_positions"].items()]
+        parts.append(f"{title}. Trunk joint positions, median distance in mm (all ten cameras re-triangulated against the packaged reference / half A against half B):\n\n" + _table(["Take", "Left shoulder", "Right shoulder", "Left hip", "Right hip"], rows))
+        rows = []
+        names = {"all10_vs_packaged": ("all10", "All ten cameras (per frame) against the packaged reference"), "half_a_vs_half_b": ("half_a", "Half A against half B")}
+        for comparison, (source, name) in names.items():
+            standard = block["comparisons"][comparison]["standard"]
+            for protocol, protocol_name in MEASUREMENTS:
+                if protocol not in standard or source not in standard[protocol]:
+                    continue
+                entry = standard[protocol][source]
+                rows.append([name, protocol_name, entry["cycles"], *[f"{_f(entry[m]['abs_difference_mean_of_participants'], d)} ({_f(entry[m]['signed_difference_mean_of_participants'], d)})" for m, _, d in METRICS], *[f"{_f(entry[m]['value_mean'], d)} / {_f(entry[m]['reference_mean'], d)}" for m, _, d in METRICS]])
+                if comparison == "half_a_vs_half_b" and protocol == "savgol100ms":
+                    floors[variant] = {m: entry[m]["abs_difference_mean_of_participants"] for m, _, _ in METRICS}
+        parts.append(f"{title}. Descriptor differences, mean of participants: absolute (signed); then the two participant-mean values being compared:\n\n" + _table(["Comparison", "Measurement", "Cycles", "ROM (deg)", "Speed P95 (deg/s)", "Log jerk", "ROM means", "Speed means", "Jerk means"], rows))
+    return "\n".join(parts), floors
 
 
 def geometry_table(geometry: dict) -> str:
@@ -237,13 +258,14 @@ def render(output: Path) -> str:
     standard = field["groups"]["standard"]
     native = standard["measurement"]["native"]
     noise = _load(results / "gt_noise" / "summary.json")
-    noise_text, floor = noise_tables(noise) if noise else ("", {})
+    noise_text, floors = noise_tables(noise) if noise else ("", {})
+    floor_variant = noise.get("floor_variant") if noise else None
     sections = [
         ("Cycles", cycles_table(Path(output), field)),
         ("A. Descriptor errors, five standard takes, field inputs, native protocol", sources_table(native)),
         ("A. Absolute error per participant", participants_table(native, "error")),
         ("A. Bias per participant", participants_table(native, "bias")),
-        ("A. Full model against each other source", comparisons_table(native, floor or None)),
+        ("A. Full model against each other source", comparisons_table(native, floors or None, floor_variant)),
         ("A. Agreement with the reference (repeated-measures Bland-Altman)", agreement_table(native)),
         ("A. Between-fold spread", fold_spread_table(native)),
         ("A. Per-frame Procrustes error", procrustes_table(standard)),
@@ -263,7 +285,7 @@ def render(output: Path) -> str:
     if estimation or sensitivity:
         sections.append(("C. Synchronisation", sync_tables(estimation, sensitivity)))
     if noise:
-        sections.append(("D. Random error of the reference's descriptors", noise_text))
+        sections.append(("D. Dependence of the reference's descriptors on the cameras used", noise_text))
     geometry = _load(results / "geometry" / "summary.json")
     if geometry:
         sections.append(("Camera geometry", geometry_table(geometry)))

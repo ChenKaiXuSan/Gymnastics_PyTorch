@@ -107,3 +107,17 @@ def test_repeated_measures_limits_of_agreement_recover_the_variance_components()
     assert result["loa_high"] - result["loa_low"] == pytest.approx(2 * 1.96 * result["total_sd"])
     single = stats.bland_altman_repeated(np.array([1.0, 2.0, 3.0]), np.array(["a", "a", "a"]))
     assert single["between_sd"] == 0.0
+
+
+def test_fewer_than_five_participants_are_not_assessed():
+    assert stats.outcome_wording(1, 1, 1.0, [0.5, 1.5]).startswith("not assessed")
+
+
+def test_noise_rule_overrides_the_wording_below_the_split_half_difference():
+    from fusion.benchmarks.lab import report
+
+    comparison = {"other_minus_model_participant_mean": 0.8, "wording": "lower error than this source in this sample"}
+    assert report.reported_wording(comparison, 1.0) == report.NOISE_WORDING
+    assert report.reported_wording(comparison, 0.5) == comparison["wording"]
+    assert report.reported_wording(comparison, None) == comparison["wording"]
+    assert report.reported_wording({**comparison, "other_minus_model_participant_mean": -0.8}, 1.0) == report.NOISE_WORDING
