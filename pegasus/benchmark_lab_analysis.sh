@@ -37,5 +37,8 @@ $LAB analysis sync-sensitivity --shifts $SHIFTS
 $LAB analysis bridge
 $LAB analysis gt-noise
 $LAB analysis geometry
+$LAB analysis input-check
+$LAB analysis line-decomposition   # exploratory, not part of the protocol
+$LAB analysis length-sensitivity   # post hoc
 wait "$sync_pid"
 $LAB report

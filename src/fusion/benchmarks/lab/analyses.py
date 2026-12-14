@@ -358,3 +358,72 @@ def run_line_decomposition(output: Path, takes: Sequence[LabTake], *, source: st
     standard = [take.subject_id for take in takes if take.standard and take.subject_id in result["takes"]]
     result["standard_mean"] = {name: {key: float(np.nanmean([result["takes"][s][name][key] for s in standard])) for key in result["takes"][standard[0]][name]} for name in ("reference", "face", "side")} if standard else {}
     return _write(output / "results" / "exploratory_line_decomposition" / "summary.json", result)
+
+
+def run_input_check(output: Path, takes: Sequence[LabTake], *, source: str = "field") -> dict[str, Any]:
+    """Descriptive check of the SAM3D inputs: is the detected person the participant in every frame?
+
+    The 10-camera reference is projected into each upright input image and
+    compared with the SAM3D 2D keypoints of the 12 comparison joints. Nothing
+    is excluded on this basis; the counts are reported.
+    """
+    from fusion.external.published.evaluate import COMPARISON_JOINTS
+    from fusion.skeleton import MHR70_JOINT_NAMES
+
+    from . import gt_noise
+    from .reference import load_packaged_reference
+    from .same_source import load_keypoints_2d, upright_camera
+
+    joints = [MHR70_JOINT_NAMES.index(name) for name in COMPARISON_JOINTS]
+    result: dict[str, Any] = {}
+    for take in takes:
+        reference = load_packaged_reference(take, drop_filled=False)
+        rows, _, _ = cycle_frames(output / "cycles", take.subject_id)
+        entry = {}
+        for view in ("face", "side"):
+            camera = upright_camera(view)
+            detected = load_keypoints_2d(output / f"inputs_{source}", take, view, len(reference))
+            distance = np.full(len(reference), np.nan)
+            for row in range(len(reference)):
+                points = reference[row, joints]
+                ok = np.isfinite(points).all(axis=1) & np.isfinite(detected[row, joints]).all(axis=1)
+                if ok.sum() >= 6:
+                    distance[row] = np.median(np.linalg.norm(gt_noise.project(points[ok], camera) - detected[row, joints][ok], axis=1))
+            in_cycles = distance[rows]
+            entry[view] = {
+                "rows": int(len(reference)),
+                "rows_without_input": int((~np.isfinite(detected[:, joints[0], 0])).sum()),
+                "median_px": float(np.nanmedian(distance)),
+                "p95_px": float(np.nanpercentile(distance, 95)),
+                "max_px": float(np.nanmax(distance)),
+                "rows_over_100px": int((distance > 100).sum()),
+                "cycle_rows": int(len(rows)),
+                "cycle_rows_over_100px": int((in_cycles > 100).sum()),
+                "cycle_rows_median_px": float(np.nanmedian(in_cycles)),
+            }
+        result[take.subject_id] = entry
+    return _write(output / "results" / "input_check" / "summary.json", result)
+
+
+def run_length_sensitivity(output: Path, *, name: str = "field", ratio: float = 1.5) -> dict[str, Any]:
+    """Post hoc, not part of the protocol: the primary summary without cycles much longer than the take's median.
+
+    The detector has no duration filter, so a missed boundary leaves two
+    physical cycles in one record entry. Cycles longer than ``ratio`` times
+    the take's median length are dropped here to show what they change.
+    """
+    import pandas as pd
+
+    from . import stats
+    from .takes import standard_subjects
+
+    table = pd.read_csv(output / "results" / name / "cycles.csv", dtype={"subject": str})
+    lengths = table.drop_duplicates(["subject", "cycle"])[["subject", "cycle", "frames"]]
+    median = lengths.groupby("subject")["frames"].transform("median")
+    long_cycles = lengths[lengths["frames"] > ratio * median]
+    kept = table.merge(long_cycles[["subject", "cycle"]].assign(drop=True), on=["subject", "cycle"], how="left")
+    kept = kept[kept["drop"].isna()].drop(columns="drop")
+    summary = {"ratio": ratio, "dropped": long_cycles.to_dict("records")}
+    if len(long_cycles):
+        summary["native"] = stats.summarize(kept, subjects=[s for s in standard_subjects() if s in set(kept["subject"])], protocol="native")
+    return _write(output / "results" / f"{name}_length_sensitivity" / "summary.json", summary)
