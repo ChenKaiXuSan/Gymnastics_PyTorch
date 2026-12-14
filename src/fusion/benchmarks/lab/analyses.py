@@ -1,0 +1,267 @@
+"""The secondary analyses of the laboratory validation (protocol sections 4-7).
+
+    bridge            same-source reference against the 10-camera reference (B)
+    sync-estimation   field offset estimators on known offsets (C1)
+    sync-sensitivity  descriptor errors against a synchronisation error (C2)
+    gt-noise          split-half difference of the reference's descriptors (D)
+    geometry          camera directions in the body frame, laboratory against private
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Sequence
+
+import numpy as np
+
+from .cycles import record_path
+from .stats import METRICS
+from .takes import LabTake
+
+MEASUREMENTS = ("native", "decimate2", "savgol100ms")
+
+
+def cycle_frames(cycle_root: Path, subject: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Rows, timestamps and cycle bounds of a take's concatenated cycles (the data module's layout)."""
+    record = json.loads(record_path(cycle_root, subject).read_text(encoding="utf-8"))
+    spans = sorted((int(c["face_video_frames"]["start"]), int(c["face_video_frames"]["end"])) for c in record["cycles"])
+    rows = np.concatenate([np.arange(start, end) for start, end in spans])
+    edges = np.cumsum([0] + [end - start for start, end in spans])
+    return rows, (rows - rows[0]) / float(record["metadata"]["fps"]), np.stack([edges[:-1], edges[1:]], axis=1)
+
+
+def compare_row_sources(sources: dict[str, dict[str, np.ndarray]], reference: dict[str, np.ndarray], cycle_root: Path, subjects: Sequence[str]) -> tuple[list[dict], list[dict]]:
+    """Descriptors of row-indexed world-frame poses against a row-indexed reference, per cycle."""
+    from fusion.sample import canonicalize_view
+
+    from .evaluate import major_joint_indices, restrict_to_skeleton, score_cycles
+
+    joints = major_joint_indices()
+    rows_out, exclusions = [], []
+    for subject in subjects:
+        rows, timestamps, bounds = cycle_frames(cycle_root, subject)
+        poses, masks = {}, {}
+        for name, by_subject in sources.items():
+            points, valid = restrict_to_skeleton(by_subject[subject][rows], joints)
+            poses[name], masks[name], _ = canonicalize_view(points, valid)
+        target, target_valid = restrict_to_skeleton(reference[subject][rows], joints)
+        scored, dropped = score_cycles(poses, masks, timestamps, bounds, target, target_valid, meta={"fold": "none", "subject": subject})
+        rows_out.extend(scored)
+        exclusions.extend(dropped)
+    return rows_out, exclusions
+
+
+def summarize_sources(rows: list[dict], subjects: Sequence[str]) -> dict[str, Any]:
+    """Participant-level mean absolute and signed difference per measurement protocol, source and descriptor."""
+    import pandas as pd
+
+    table = pd.DataFrame(rows)
+    if table.empty:
+        return {}
+    table["subject"] = table["subject"].astype(str)
+    table = table[table["subject"].isin(list(subjects))]
+    summary: dict[str, Any] = {}
+    for (protocol, variant), block in table.groupby(["protocol", "variant"]):
+        person = block.groupby("subject")[[f"{m}_{s}" for m in METRICS for s in ("error", "bias", "reference")] + list(METRICS)].mean()
+        summary.setdefault(protocol, {})[variant] = {
+            "cycles": int(len(block)),
+            **{metric: {
+                "abs_difference_mean_of_participants": float(person[f"{metric}_error"].mean()),
+                "signed_difference_mean_of_participants": float(person[f"{metric}_bias"].mean()),
+                "abs_difference_participants": {s: float(v) for s, v in person[f"{metric}_error"].items()},
+                "signed_difference_participants": {s: float(v) for s, v in person[f"{metric}_bias"].items()},
+                "value_mean": float(person[metric].mean()),
+                "reference_mean": float(person[f"{metric}_reference"].mean()),
+            } for metric in METRICS},
+        }
+    return summary
+
+
+def _write(path: Path, payload: Any) -> Any:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, default=lambda o: o.tolist() if isinstance(o, np.ndarray) else float(o)) + "\n", encoding="utf-8")
+    return payload
+
+
+def _groups(takes: Sequence[LabTake]) -> dict[str, list[str]]:
+    return {"standard": [t.subject_id for t in takes if t.standard], "nonstandard": [t.subject_id for t in takes if not t.standard]}
+
+
+def run_bridge(output: Path, takes: Sequence[LabTake], *, source: str = "field", predictions: str = "field") -> dict[str, Any]:
+    """Analysis B: build both same-source references, compare them with the 10-camera reference, and rescore the predictions against them."""
+    import pandas as pd
+
+    from . import evaluate, same_source, stats
+    from .reference import load_packaged_reference
+
+    cycle_root, input_root = output / "cycles", output / f"inputs_{source}"
+    references, extrinsics = same_source.build(takes, input_root, cycle_root)
+    for kind, by_subject in references.items():
+        target = output / "reference_same_source" / kind
+        target.mkdir(parents=True, exist_ok=True)
+        for subject, points in by_subject.items():
+            np.savez_compressed(target / f"person_{subject}.npz", points=points)
+    packaged = {take.subject_id: load_packaged_reference(take) for take in takes}
+    groups = _groups(takes)
+    result: dict[str, Any] = {"extrinsics": extrinsics, "against_reference": {}, "sources_scored_against": {}}
+    rows, exclusions = compare_row_sources(references, packaged, cycle_root, [t.subject_id for t in takes])
+    target = output / "results" / "bridge"
+    target.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows).to_csv(target / "same_source_vs_reference_cycles.csv", index=False)
+    for group, subjects in groups.items():
+        if subjects:
+            result["against_reference"][group] = summarize_sources(rows, subjects)
+    for kind, by_subject in references.items():
+        scored, dropped, _ = evaluate.score_predictions(output / "predictions" / predictions, by_subject)
+        summary = stats.write_tables(scored, dropped, [], target / f"sources_vs_{kind}", groups=groups)
+        result["sources_scored_against"][kind] = {group: payload["measurement"].get("native") for group, payload in summary["groups"].items()}
+    return _write(target / "summary.json", result)
+
+
+def run_sync_estimation(output: Path, takes: Sequence[LabTake], *, source: str = "field", ffmpeg: str | None = None) -> dict[str, Any]:
+    """Analysis C1: the field offset estimators on known synthetic offsets."""
+    from . import sync
+
+    rows = []
+    for take in takes:
+        rows.extend(sync.evaluate_take(take, output / f"inputs_{source}", ffmpeg=ffmpeg))
+        print(f"[lab/sync] {take.subject_id}: {len(sync.OFFSETS)} offsets", flush=True)
+    summary: dict[str, Any] = {"rows": rows, "estimators": {}}
+    for key in ("keypoint_dtw", "audio_xcorr", "chosen"):
+        errors = np.array([row[f"{key}_error"] for row in rows if row[f"{key}_error"] is not None], dtype=float)
+        if len(errors):
+            summary["estimators"][key] = {"estimates": int(len(errors)), "mean_signed_error_frames": float(errors.mean()), "mean_abs_error_frames": float(np.abs(errors).mean()), "median_abs_error_frames": float(np.median(np.abs(errors))), "max_abs_error_frames": float(np.abs(errors).max()), "within_1_frame": float((np.abs(errors) <= 1).mean()), "within_2_frames": float((np.abs(errors) <= 2).mean())}
+    chosen = [row["chosen_source"] for row in rows]
+    summary["chosen_source_counts"] = {name: chosen.count(name) for name in sorted(set(chosen))}
+    return _write(output / "results" / "sync_estimation" / "summary.json", summary)
+
+
+def run_sync_sensitivity(output: Path, takes: Sequence[LabTake], shifts: Sequence[int], *, source: str = "field") -> dict[str, Any]:
+    """Analysis C2: descriptor and pose errors of every source against a known synchronisation error (needs the shifted predictions)."""
+    from . import evaluate, stats
+
+    groups = _groups(takes)
+    summary: dict[str, Any] = {"shifts": {}}
+    for shift in sorted(shifts):
+        name = source if shift == 0 else f"{source}_shift{shift:+d}"
+        scored, dropped, procrustes = evaluate.score_predictions(output / "predictions" / name)
+        tables = stats.write_tables(scored, dropped, procrustes, output / "results" / "sync_sensitivity" / name, groups=groups)
+        standard = tables["groups"].get("standard")
+        if not standard or "native" not in standard["measurement"]:
+            continue
+        native = standard["measurement"]["native"]
+        summary["shifts"][str(shift)] = {
+            "cycles": native["cycles"],
+            "errors": {variant: {metric: entry[metric]["error_mean_of_participants"] for metric in METRICS} for variant, entry in native["sources"].items()},
+            "procrustes_mm": {joint_set: {variant: value["mean_of_participants"] for variant, value in by_variant.items()} for joint_set, by_variant in standard.get("procrustes_mm", {}).items()},
+        }
+    return _write(output / "results" / "sync_sensitivity" / "summary.json", summary)
+
+
+def run_gt_noise(output: Path, takes: Sequence[LabTake]) -> dict[str, Any]:
+    """Analysis D: re-triangulate the major joints from camera subsets and compare the descriptors."""
+    import pandas as pd
+
+    from . import gt_noise
+    from .evaluate import major_joint_indices
+    from .reference import load_packaged_reference
+
+    joints = major_joint_indices()
+    cycle_root = output / "cycles"
+    packaged = {take.subject_id: load_packaged_reference(take) for take in takes}
+    triangulated: dict[str, dict[str, np.ndarray]] = {"all10": {}, "half_a": {}, "half_b": {}}
+    positions: dict[str, Any] = {}
+    trunk = {"left-shoulder": 5, "right-shoulder": 6, "left-hip": 9, "right-hip": 10}
+    for take in takes:
+        for name, cameras in (("all10", gt_noise.RING), *gt_noise.HALVES.items()):
+            triangulated[name][take.subject_id], _ = gt_noise.triangulate_take(take, cameras, joints)
+        rows, _, _ = cycle_frames(cycle_root, take.subject_id)
+        positions[take.subject_id] = {
+            joint: {
+                "all10_vs_packaged_median_mm": float(1000 * np.nanmedian(np.linalg.norm(triangulated["all10"][take.subject_id][rows, index] - packaged[take.subject_id][rows, index], axis=1))),
+                "half_a_vs_half_b_median_mm": float(1000 * np.nanmedian(np.linalg.norm(triangulated["half_a"][take.subject_id][rows, index] - triangulated["half_b"][take.subject_id][rows, index], axis=1))),
+            }
+            for joint, index in trunk.items()
+        }
+        print(f"[lab/gt-noise] {take.subject_id}: triangulated", flush=True)
+    subjects = [take.subject_id for take in takes]
+    groups = _groups(takes)
+    target = output / "results" / "gt_noise"
+    target.mkdir(parents=True, exist_ok=True)
+    result: dict[str, Any] = {"cameras": {"all10": list(gt_noise.RING), **{k: list(v) for k, v in gt_noise.HALVES.items()}}, "joint_positions": positions, "comparisons": {}}
+    comparisons = {
+        "half_a_vs_half_b": ({"half_a": triangulated["half_a"]}, triangulated["half_b"]),
+        "all10_vs_packaged": ({"all10": triangulated["all10"]}, packaged),
+        "halves_vs_packaged": ({"half_a": triangulated["half_a"], "half_b": triangulated["half_b"]}, packaged),
+    }
+    for name, (sources, reference) in comparisons.items():
+        rows, exclusions = compare_row_sources(sources, reference, cycle_root, subjects)
+        pd.DataFrame(rows).to_csv(target / f"{name}_cycles.csv", index=False)
+        pd.DataFrame(exclusions).to_csv(target / f"{name}_exclusions.csv", index=False)
+        result["comparisons"][name] = {group: summarize_sources(rows, members) for group, members in groups.items() if members}
+    return _write(target / "summary.json", result)
+
+
+def axis_angles(axes: np.ndarray) -> dict[str, float]:
+    """Mean optical-axis direction in the body frame (x lateral, y long axis, z antero-posterior).
+
+    Returns the horizontal angle from the antero-posterior axis (0 = frontal,
+    90 = lateral) and the elevation above the horizontal plane, in degrees.
+    """
+    usable = np.linalg.norm(axes, axis=1) > 0.5
+    mean = axes[usable].mean(axis=0)
+    mean = mean / np.linalg.norm(mean)
+    return {
+        "horizontal_from_frontal_deg": float(np.degrees(np.arctan2(abs(mean[0]), abs(mean[2])))),
+        "elevation_deg": float(np.degrees(np.arcsin(np.clip(mean[1], -1.0, 1.0)))),
+        "axis": [float(v) for v in mean],
+    }
+
+
+def run_geometry(output: Path, takes: Sequence[LabTake], *, predictions: str = "field", private_persons: Sequence[str] | None = None) -> dict[str, Any]:
+    """Camera directions in the body frame: laboratory takes against the private recordings."""
+    from omegaconf import OmegaConf
+
+    from fusion.data import build_datamodule
+    from fusion.external.published.evaluate import data_overrides, fold_files
+    from fusion.train import compose_config
+
+    from .evaluate import load_prediction
+
+    lab: dict[str, Any] = {}
+    for take in takes:
+        path = sorted((output / "predictions" / predictions).glob(f"fold_*/person_{take.subject_id}.npz"))[0]
+        data = load_prediction(path)
+        entry = {"face": axis_angles(data["depth_a"]), "side": axis_angles(data["depth_b"])}
+        entry["between_views_deg"] = float(np.degrees(np.arccos(np.clip(abs(float(np.dot(entry["face"]["axis"], entry["side"]["axis"]))), 0.0, 1.0))))
+        lab[take.subject_id] = entry
+    extra = [] if private_persons is None else [f"data.options.persons=[{','.join(repr(str(p)) for p in private_persons)}]"]
+    cfg = compose_config(data_overrides("gymnastics", fold_files("gymnastics")[0], extra))
+    datamodule = build_datamodule(OmegaConf.to_container(cfg.data, resolve=True))
+    samples = datamodule.load_samples()
+    private = []
+    for sample in samples:
+        entry = {"face": axis_angles(sample.depth_a), "side": axis_angles(sample.depth_b)}
+        entry["between_views_deg"] = float(np.degrees(np.arccos(np.clip(abs(float(np.dot(entry["face"]["axis"], entry["side"]["axis"]))), 0.0, 1.0))))
+        private.append(entry)
+
+    def spread(values: Sequence[float]) -> dict[str, float]:
+        array = np.asarray(values, dtype=float)
+        return {"min": float(array.min()), "p05": float(np.percentile(array, 5)), "median": float(np.median(array)), "p95": float(np.percentile(array, 95)), "max": float(array.max())}
+
+    quantities = {
+        "face_horizontal_from_frontal_deg": lambda e: e["face"]["horizontal_from_frontal_deg"],
+        "face_elevation_deg": lambda e: e["face"]["elevation_deg"],
+        "side_horizontal_from_frontal_deg": lambda e: e["side"]["horizontal_from_frontal_deg"],
+        "side_elevation_deg": lambda e: e["side"]["elevation_deg"],
+        "between_views_deg": lambda e: e["between_views_deg"],
+    }
+    summary = {"private_persons": len(private), "quantities": {}}
+    for name, getter in quantities.items():
+        distribution = np.array([getter(entry) for entry in private])
+        summary["quantities"][name] = {
+            "private": spread(distribution),
+            "lab": {subject: {"value": getter(entry), "private_percentile": float((distribution < getter(entry)).mean() * 100)} for subject, entry in lab.items()},
+        }
+    return _write(output / "results" / "geometry" / "summary.json", summary)

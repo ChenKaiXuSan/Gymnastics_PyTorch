@@ -45,6 +45,69 @@ def run_sam3d(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_cycles(args: argparse.Namespace) -> int:
+    from . import cycles
+
+    output = _resolve(args.output)
+    summary = cycles.build_records(resolve_takes(args.subjects), source_root(output, args.source), output / "cycles")
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
+def run_reference(args: argparse.Namespace) -> int:
+    from . import reference
+
+    output = _resolve(args.output)
+    takes = resolve_takes(args.subjects)
+    points = {take.subject_id: reference.load_packaged_reference(take) for take in takes}
+    print(json.dumps(reference.write_reference_from_rows(takes, output / "cycles", output / "reference_gt", points, source="10-camera reference gt_final_v20opt_20261205"), indent=2))
+    return 0
+
+
+def run_predict(args: argparse.Namespace) -> int:
+    from . import predict
+
+    output = _resolve(args.output)
+    subjects = [take.subject_id for take in resolve_takes(args.subjects)]
+    name = args.name or (args.source if args.side_shift == 0 else f"{args.source}_shift{args.side_shift:+d}")
+    predict.run_predictions(subjects, source_root(output, args.source), output / "cycles", output / "predictions" / name, reference_root=output / "reference_gt", side_shift=args.side_shift, device=args.device)
+    return 0
+
+
+def run_evaluate(args: argparse.Namespace) -> int:
+    from . import evaluate, stats
+    from .takes import TAKES
+
+    output = _resolve(args.output)
+    rows, exclusions, procrustes = evaluate.score_predictions(output / "predictions" / args.name)
+    groups = {"standard": [t.subject_id for t in TAKES if t.standard], "nonstandard": [t.subject_id for t in TAKES if not t.standard]}
+    summary = stats.write_tables(rows, exclusions, procrustes, output / "results" / args.name, groups=groups)
+    for group, payload in summary["groups"].items():
+        native = payload["measurement"].get("native")
+        if native:
+            print(f"[lab/evaluate] {args.name} {group}: {native['cycles']} eligible cycles of {len(native['subjects'])} takes")
+    return 0
+
+
+def run_analysis(args: argparse.Namespace) -> int:
+    from . import analyses
+
+    output = _resolve(args.output)
+    takes = resolve_takes(args.subjects)
+    if args.which == "bridge":
+        analyses.run_bridge(output, takes)
+    elif args.which == "sync-estimation":
+        analyses.run_sync_estimation(output, takes, ffmpeg=args.ffmpeg)
+    elif args.which == "sync-sensitivity":
+        analyses.run_sync_sensitivity(output, takes, [0, *args.shifts])
+    elif args.which == "gt-noise":
+        analyses.run_gt_noise(output, takes)
+    elif args.which == "geometry":
+        analyses.run_geometry(output, takes)
+    print(f"[lab/analysis] {args.which}: done")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m fusion benchmark-lab", description="Laboratory validation (2026-12-04 recording).")
     stages = parser.add_subparsers(dest="stage", required=True)
@@ -54,6 +117,30 @@ def build_parser() -> argparse.ArgumentParser:
     sam3d.add_argument("--limit", type=int, default=None, help="only the first N rows per view (smoke test)")
     sam3d.add_argument("--override", nargs="*", default=None, help="OmegaConf overrides of the stage-1 config")
     sam3d.set_defaults(handler=run_sam3d)
+    cycles = stages.add_parser("cycles", help="cycle records (private detector, hardware synchronisation)")
+    _add_common(cycles)
+    cycles.add_argument("--source", choices=("field", "packaged"), default="field", help="inputs the cycles are detected on")
+    cycles.set_defaults(handler=run_cycles)
+    reference = stages.add_parser("reference", help="10-camera reference in the per-cycle layout of the private reference")
+    _add_common(reference)
+    reference.set_defaults(handler=run_reference)
+    predict = stages.add_parser("predict", help="the four pose sources from every fold model")
+    _add_common(predict)
+    predict.add_argument("--source", choices=("field", "packaged"), default="field")
+    predict.add_argument("--side-shift", type=int, default=0, help="read the side view this many rows later (synchronisation sensitivity)")
+    predict.add_argument("--name", default=None, help="name of the prediction set (default: the source, with the shift)")
+    predict.add_argument("--device", default="cpu")
+    predict.set_defaults(handler=run_predict)
+    evaluate = stages.add_parser("evaluate", help="descriptor and Procrustes errors against the 10-camera reference")
+    _add_common(evaluate)
+    evaluate.add_argument("--name", default="field", help="prediction set")
+    evaluate.set_defaults(handler=run_evaluate)
+    analysis = stages.add_parser("analysis", help="secondary analyses: bridge, sync-estimation, sync-sensitivity, gt-noise, geometry")
+    _add_common(analysis)
+    analysis.add_argument("which", choices=("bridge", "sync-estimation", "sync-sensitivity", "gt-noise", "geometry"))
+    analysis.add_argument("--shifts", type=int, nargs="*", default=[-10, -5, -2, -1, 1, 2, 5, 10], help="side-view shifts of sync-sensitivity (rows)")
+    analysis.add_argument("--ffmpeg", default=None, help="ffmpeg binary for sync-estimation (default: PATH)")
+    analysis.set_defaults(handler=run_analysis)
     return parser
 
 
