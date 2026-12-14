@@ -173,3 +173,33 @@ def convert_packaged(takes: Sequence[LabTake], out_root: Path, *, root: Path = L
             (directory / "run_summary.json").write_text(json.dumps({"source": "packaged", "file": str(source), "camera": camera, "trial": take.trial, **state}, indent=2) + "\n", encoding="utf-8")
             print(f"[lab/sam3d] packaged {take.subject_id} {view}: {written}/{len(valid)} rows")
     return summary
+
+
+def check_inputs(takes: Sequence[LabTake], out_root: Path, *, root: Path = LAB_VALIDATION_ROOT) -> dict:
+    """Every mapping row of every view: a readable file with its own row index and finite keypoints.
+
+    Returns:
+        Per take and view: ``rows``, ``present``, ``missing`` rows and
+        ``unreadable`` rows (file exists but cannot be used).
+    """
+    summary: dict[str, dict] = {}
+    for take in takes:
+        for view in VIEW_CAMERAS:
+            directory = view_dir(out_root, take, view)
+            total = len(load_frame_mapping(take, root)[view])
+            missing, unreadable = [], []
+            for row in range(total):
+                path = frame_file(directory, row)
+                if not path.is_file():
+                    missing.append(row)
+                    continue
+                try:
+                    with np.load(path, allow_pickle=True) as data:
+                        output = data["output"].item()
+                    keypoints, image = np.asarray(output["pred_keypoints_3d"]), np.asarray(output["pred_keypoints_2d"])
+                    if int(np.asarray(output["frame_idx"]).item()) != row or keypoints.shape != (70, 3) or image.shape != (70, 2) or not np.isfinite(keypoints).all():
+                        unreadable.append(row)
+                except Exception:  # noqa: BLE001 - a truncated or foreign file is reported, not raised
+                    unreadable.append(row)
+            summary[f"{take.subject_id}/{view}"] = {"rows": total, "present": total - len(missing) - len(unreadable), "missing": missing, "unreadable": unreadable}
+    return summary

@@ -1,0 +1,259 @@
+"""Result tables of the laboratory validation, rendered from the stored JSON summaries.
+
+The numbers of ``docs/research/lab_validation_results_*.md`` are pasted from
+this output, never typed by hand.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Sequence
+
+from .cycles import record_path
+from .takes import BY_SUBJECT, TAKES
+
+SOURCES = (("face", "View A"), ("side", "View B"), ("rule", "Prior"), ("model", "Full model"))
+METRICS = (("rom_deg", "ROM (deg)", 2), ("speed_p95_deg_s", "Speed P95 (deg/s)", 1), ("log_jerk", "Log jerk", 3))
+MEASUREMENTS = (("native", "native (primary)"), ("decimate2", "every second frame"), ("savgol100ms", "100 ms Savitzky-Golay"))
+
+
+def label(subject: str) -> str:
+    take = BY_SUBJECT[str(subject)]
+    return take.participant if take.standard else f"{take.participant} {take.take}"
+
+
+def _table(header: Sequence[str], rows: Sequence[Sequence[Any]]) -> str:
+    lines = ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|"]
+    lines += ["| " + " | ".join(str(cell) for cell in row) + " |" for row in rows]
+    return "\n".join(lines) + "\n"
+
+
+def _f(value: Any, digits: int = 2) -> str:
+    return "n/a" if value is None or value != value else f"{value:.{digits}f}"
+
+
+def _load(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def cycles_table(output: Path, field: dict) -> str:
+    rows = []
+    for take in TAKES:
+        path = record_path(output / "cycles", take.subject_id)
+        if not path.is_file():
+            continue
+        record = json.loads(path.read_text(encoding="utf-8"))
+        lab = record["metadata"]["lab"]
+        group = field["groups"]["standard" if take.standard else "nonstandard"]
+        eligible = group["eligible_cycles"].get(take.subject_id, 0)
+        excluded = [f"cycle {e['cycle']} ({e['reason']})" for e in group["excluded_cycles_native"] if str(e["subject"]) == take.subject_id]
+        lengths = [c["face_video_frames"]["end"] - c["face_video_frames"]["start"] for c in record["cycles"]]
+        rows.append([take.subject_id, label(take.subject_id), lab["rows"], lab["detected_cycles"], len(lab["dropped_before_onset"]), len(record["cycles"]), f"{min(lengths)}-{max(lengths)}" if lengths else "n/a", eligible, "; ".join(excluded) or "none"])
+    return _table(["Id", "Take", "Rows", "Detected", "Before onset", "Analysed", "Length (frames)", "Eligible (native)", "Excluded"], rows)
+
+
+def sources_table(native: dict) -> str:
+    rows = []
+    for metric, name, digits in METRICS:
+        for source, source_name in SOURCES:
+            entry = native["sources"][source][metric]
+            errors = entry["error_participants"]
+            rows.append([name, source_name, _f(entry["error_mean_of_participants"], digits), f"{_f(min(errors.values()), digits)} to {_f(max(errors.values()), digits)}", _f(entry["bias_mean_of_participants"], digits), _f(entry["reference_mean"], digits)])
+    return _table(["Descriptor", "Source", "Abs. error (mean of participants)", "Participant range", "Bias", "Reference mean"], rows)
+
+
+def participants_table(native: dict, key: str = "error") -> str:
+    subjects = native["subjects"]
+    rows = []
+    for metric, name, digits in METRICS:
+        for source, source_name in SOURCES:
+            values = native["sources"][source][metric][f"{key}_participants"]
+            rows.append([name, source_name, *[_f(values[s], digits) for s in subjects]])
+    return _table(["Descriptor", "Source", *[label(s) for s in subjects]], rows)
+
+
+def comparisons_table(native: dict, noise: dict | None = None) -> str:
+    names = dict(SOURCES)
+    digits = {m: d for m, _, d in METRICS}
+    labels = {m: n for m, n, _ in METRICS}
+    rows = []
+    for comparison in native["comparisons"]:
+        metric, d = comparison["metric"], digits[comparison["metric"]]
+        mixed = comparison["mixed_model"]
+        row = [labels[metric], names[comparison["other"]], f"{comparison['model_better_participants']}/{comparison['participants']}", _f(comparison["other_minus_model_participant_mean"], d), f"{_f(mixed['estimate'], d)} [{_f(mixed['ci95'][0], d)}, {_f(mixed['ci95'][1], d)}]", comparison["wording"]]
+        if noise is not None:
+            floor = noise.get(metric)
+            row.append("n/a" if floor is None else ("yes" if abs(comparison["other_minus_model_participant_mean"]) < floor else "no"))
+        rows.append(row)
+    header = ["Descriptor", "Compared with", "Participants with lower model error", "Other - model (participant mean)", "Mixed model estimate [95% CI]", "Protocol wording"]
+    return _table(header + (["Smaller than split-half difference"] if noise is not None else []), rows)
+
+
+def agreement_table(native: dict) -> str:
+    rows = []
+    for metric, name, digits in METRICS:
+        for source, source_name in SOURCES:
+            a = native["sources"][source][metric]["bland_altman"]
+            rows.append([name, source_name, a["observations"], _f(a["bias"], digits), f"{_f(a['loa_low'], digits)} to {_f(a['loa_high'], digits)}", _f(a["within_sd"], digits), _f(a["between_sd"], digits)])
+    return _table(["Descriptor", "Source", "Cycles", "Bias", "95% limits of agreement", "Within-participant SD", "Between-participant SD"], rows)
+
+
+def fold_spread_table(native: dict) -> str:
+    rows = []
+    for metric, name, digits in METRICS:
+        for source in ("rule", "model"):
+            spread = native["sources"][source][metric]["error_fold_sd_participants"]
+            rows.append([name, dict(SOURCES)[source], _f(max(spread.values()), digits + 1), _f(sum(spread.values()) / len(spread), digits + 1)])
+    return _table(["Descriptor", "Source", "Largest between-fold SD of a participant's error", "Mean between-fold SD"], rows)
+
+
+def procrustes_table(group: dict) -> str:
+    rows = []
+    subjects = sorted(next(iter(next(iter(group["procrustes_mm"].values())).values()))["participants"])
+    for joint_set, name in (("comparison12", "12 comparison joints"), ("major20", "20 major joints")):
+        for source, source_name in SOURCES:
+            entry = group["procrustes_mm"][joint_set][source]
+            rows.append([name, source_name, _f(entry["mean_of_participants"], 1), *[_f(entry["participants"][s], 1) for s in subjects], _f(entry["fold_sd"], 2)])
+    return _table(["Joints", "Source", "PA-MPJPE (mm, mean of participants)", *[label(s) for s in subjects], "Between-fold SD"], rows)
+
+
+def measurement_sensitivity_table(group: dict) -> str:
+    rows = []
+    for protocol, protocol_name in MEASUREMENTS:
+        native = group["measurement"].get(protocol)
+        if native is None:
+            continue
+        for metric, name, digits in METRICS:
+            rows.append([protocol_name, name, native["cycles"], *[_f(native["sources"][source][metric]["error_mean_of_participants"], digits) for source, _ in SOURCES], _f(native["sources"]["model"][metric]["reference_mean"], digits)])
+    return _table(["Measurement", "Descriptor", "Cycles", *[name for _, name in SOURCES], "Reference mean"], rows)
+
+
+def variant_table(variants: dict[str, dict | None]) -> str:
+    rows = []
+    for variant, native in variants.items():
+        if native is None:
+            continue
+        for metric, name, digits in METRICS:
+            rows.append([variant, name, f"{native['cycles']} / {len(native['subjects'])}", *[_f(native["sources"][source][metric]["error_mean_of_participants"], digits) for source, _ in SOURCES], *[_f(native["sources"][source][metric]["bias_mean_of_participants"], digits) for source in ("face", "model")]])
+    return _table(["Analysis", "Descriptor", "Cycles / takes", *[f"{name} error" for _, name in SOURCES], "View A bias", "Full model bias"], rows)
+
+
+def bridge_tables(bridge: dict, field_native: dict) -> str:
+    parts = []
+    rows = [[label(s), e["frames_used"], _f(e["inlier_ratio"], 2), _f(e["holdout_reprojection_px"], 1), _f(e["estimated_view_angle_deg"], 1), _f(e["calibrated_view_angle_deg"], 1), _f(e["rotation_error_deg"], 1), _f(e["baseline_estimated_m"], 2), _f(e["baseline_calibrated_m"], 2), _f(e["translation_direction_error_deg"], 1)] for s, e in bridge["extrinsics"].items()]
+    parts.append("Estimated relative pose of the two input cameras against the calibration:\n\n" + _table(["Take", "Frame pairs", "Inlier ratio", "Held-out reprojection (px)", "View angle, estimated (deg)", "View angle, calibrated (deg)", "Rotation error (deg)", "Baseline, estimated (m)", "Baseline, calibrated (m)", "Translation direction error (deg)"], rows))
+    native = bridge["against_reference"]["standard"].get("native", {})
+    rows = []
+    for kind, name in (("estimated", "Same-source, estimated relative pose (private recipe)"), ("calibrated", "Same-source, calibrated relative pose")):
+        if kind not in native:
+            continue
+        for metric, metric_name, digits in METRICS:
+            entry = native[kind][metric]
+            rows.append([name, metric_name, native[kind]["cycles"], _f(entry["abs_difference_mean_of_participants"], digits), _f(entry["signed_difference_mean_of_participants"], digits), _f(entry["value_mean"], digits), _f(entry["reference_mean"], digits)])
+    parts.append("Descriptors of the same-source references against the 10-camera reference (five standard takes, native protocol):\n\n" + _table(["Reference", "Descriptor", "Cycles", "Abs. difference (mean of participants)", "Signed difference", "Its mean", "10-camera mean"], rows))
+    rows = []
+    scored = {"10-camera reference": field_native, "same-source, estimated": bridge["sources_scored_against"]["estimated"].get("standard"), "same-source, calibrated": bridge["sources_scored_against"]["calibrated"].get("standard")}
+    for metric, metric_name, digits in METRICS:
+        for name, native_block in scored.items():
+            if native_block is None:
+                continue
+            errors = {source: native_block["sources"][source][metric]["error_mean_of_participants"] for source, _ in SOURCES}
+            order = " < ".join(dict(SOURCES)[s] for s in sorted(errors, key=errors.get))
+            rows.append([metric_name, name, native_block["cycles"], *[_f(errors[source], digits) for source, _ in SOURCES], _f(errors["face"] - errors["model"], digits), _f(errors["side"] - errors["model"], digits), order])
+    parts.append("Errors of the four sources under each reference (mean of participants, native protocol):\n\n" + _table(["Descriptor", "Scored against", "Cycles", *[name for _, name in SOURCES], "View A - model", "View B - model", "Order (lowest error first)"], rows))
+    return "\n".join(parts)
+
+
+def sync_tables(estimation: dict | None, sensitivity: dict | None) -> str:
+    parts = []
+    if estimation:
+        names = {"keypoint_dtw": "Keypoint DTW", "audio_xcorr": "Audio envelope cross-correlation", "chosen": "Chosen by the pipeline's rule"}
+        rows = [[names[key], e["estimates"], _f(e["mean_signed_error_frames"], 2), _f(e["mean_abs_error_frames"], 2), _f(e["median_abs_error_frames"], 1), _f(e["max_abs_error_frames"], 0), _f(100 * e["within_1_frame"], 0), _f(100 * e["within_2_frames"], 0)] for key, e in estimation["estimators"].items()]
+        parts.append("Offset estimation on known offsets (6 takes x 7 offsets; errors in frames at 59.94 fps):\n\n" + _table(["Estimator", "Estimates", "Mean signed error", "Mean abs. error", "Median abs. error", "Max abs. error", "Within 1 frame (%)", "Within 2 frames (%)"], rows))
+        parts.append(f"Source chosen by the rule: {estimation['chosen_source_counts']}.\n")
+        by_take: dict[str, list] = {}
+        for row in estimation["rows"]:
+            by_take.setdefault(row["subject"], []).append(row)
+        rows = [[label(s), *[f"{r['keypoint_dtw_error']:+d} / {r['audio_xcorr_error']:+d} / {r['chosen_error']:+d}" if r["audio_xcorr_error"] is not None else f"{r['keypoint_dtw_error']:+d} / n/a / {r['chosen_error']:+d}" for r in sorted(rs, key=lambda r: r["true_offset"])], _f(sum(r["audio_confidence"] for r in rs) / len(rs), 2)] for s, rs in by_take.items()]
+        offsets = sorted({r["true_offset"] for r in estimation["rows"]})
+        parts.append("Per take: error of keypoint DTW / audio / chosen (frames) at each true offset:\n\n" + _table(["Take", *[f"{o:+d}" for o in offsets], "Mean audio confidence"], rows))
+    if sensitivity and sensitivity.get("shifts"):
+        rows = []
+        for shift in sorted(sensitivity["shifts"], key=int):
+            entry = sensitivity["shifts"][shift]
+            rows.append([f"{int(shift):+d}", entry["cycles"], *[_f(entry["errors"][s]["rom_deg"], 2) for s in ("rule", "model")], *[_f(entry["errors"][s]["speed_p95_deg_s"], 1) for s in ("rule", "model")], *[_f(entry["errors"][s]["log_jerk"], 3) for s in ("rule", "model")], *[_f(entry["procrustes_mm"].get("comparison12", {}).get(s), 1) for s in ("rule", "model")]])
+        parts.append("Sensitivity to a synchronisation error (side view shifted by the given number of frames; five standard takes, mean of participants):\n\n" + _table(["Shift (frames)", "Cycles", "ROM error, prior", "ROM error, model", "Speed error, prior", "Speed error, model", "Jerk error, prior", "Jerk error, model", "PA-MPJPE 12 joints, prior (mm)", "PA-MPJPE 12 joints, model (mm)"], rows))
+    return "\n".join(parts)
+
+
+def noise_tables(noise: dict) -> tuple[str, dict[str, float]]:
+    parts = []
+    rows = [[label(s), *[f"{_f(e[j]['all10_vs_packaged_median_mm'], 1)} / {_f(e[j]['half_a_vs_half_b_median_mm'], 1)}" for j in ("left-shoulder", "right-shoulder", "left-hip", "right-hip")]] for s, e in noise["joint_positions"].items()]
+    parts.append("Trunk joint positions, median distance in mm (all ten cameras re-triangulated against the packaged reference / half A against half B):\n\n" + _table(["Take", "Left shoulder", "Right shoulder", "Left hip", "Right hip"], rows))
+    rows, floor = [], {}
+    names = {"half_a_vs_half_b": ("half_a", "Half A against half B"), "all10_vs_packaged": ("all10", "All ten cameras (per frame) against the packaged reference")}
+    for comparison, (variant, name) in names.items():
+        standard = noise["comparisons"][comparison]["standard"]
+        for protocol, protocol_name in MEASUREMENTS:
+            if protocol not in standard or variant not in standard[protocol]:
+                continue
+            entry = standard[protocol][variant]
+            rows.append([name, protocol_name, entry["cycles"], *[f"{_f(entry[m]['abs_difference_mean_of_participants'], d)} ({_f(entry[m]['signed_difference_mean_of_participants'], d)})" for m, _, d in METRICS], *[f"{_f(entry[m]['value_mean'], d)} / {_f(entry[m]['reference_mean'], d)}" for m, _, d in METRICS]])
+            if comparison == "half_a_vs_half_b" and protocol == "savgol100ms":
+                floor = {m: entry[m]["abs_difference_mean_of_participants"] for m, _, _ in METRICS}
+    parts.append("Descriptor differences, mean of participants: absolute (signed); then the two means being compared:\n\n" + _table(["Comparison", "Measurement", "Cycles", "ROM (deg)", "Speed P95 (deg/s)", "Log jerk", "ROM means", "Speed means", "Jerk means"], rows))
+    return "\n".join(parts), floor
+
+
+def geometry_table(geometry: dict) -> str:
+    names = {"face_horizontal_from_frontal_deg": "View A: horizontal angle from the frontal axis", "face_elevation_deg": "View A: elevation", "side_horizontal_from_frontal_deg": "View B: horizontal angle from the frontal axis", "side_elevation_deg": "View B: elevation", "between_views_deg": "Angle between the two optical axes"}
+    subjects = list(next(iter(geometry["quantities"].values()))["lab"])
+    rows = []
+    for key, name in names.items():
+        entry = geometry["quantities"][key]
+        private = entry["private"]
+        rows.append([name, f"{_f(private['median'], 1)} [{_f(private['p05'], 1)}, {_f(private['p95'], 1)}]", f"{_f(private['min'], 1)} to {_f(private['max'], 1)}", *[_f(entry["lab"][s]["value"], 1) for s in subjects]])
+    return _table(["Quantity (deg, body frame)", f"Private, median [5th, 95th] (n = {geometry['private_persons']})", "Private range", *[label(s) for s in subjects]], rows)
+
+
+def render(output: Path) -> str:
+    """Every table as one Markdown document."""
+    results = Path(output) / "results"
+    field = _load(results / "field" / "summary.json")
+    if field is None:
+        raise FileNotFoundError("run `benchmark-lab evaluate --name field` first")
+    standard = field["groups"]["standard"]
+    native = standard["measurement"]["native"]
+    noise = _load(results / "gt_noise" / "summary.json")
+    noise_text, floor = noise_tables(noise) if noise else ("", {})
+    sections = [
+        ("Cycles", cycles_table(Path(output), field)),
+        ("A. Descriptor errors, five standard takes, field inputs, native protocol", sources_table(native)),
+        ("A. Absolute error per participant", participants_table(native, "error")),
+        ("A. Bias per participant", participants_table(native, "bias")),
+        ("A. Full model against each other source", comparisons_table(native, floor or None)),
+        ("A. Agreement with the reference (repeated-measures Bland-Altman)", agreement_table(native)),
+        ("A. Between-fold spread", fold_spread_table(native)),
+        ("A. Per-frame Procrustes error", procrustes_table(standard)),
+        ("Sensitivity: measurement protocol", measurement_sensitivity_table(standard)),
+    ]
+    packaged = _load(results / "packaged" / "summary.json")
+    variants = {"Field inputs, standard takes (primary)": native}
+    if packaged:
+        variants["Packaged SAM3D inputs, standard takes"] = packaged["groups"].get("standard", {}).get("measurement", {}).get("native")
+    if "nonstandard" in field["groups"]:
+        variants["Field inputs, P02 take01 (non-standard)"] = field["groups"]["nonstandard"]["measurement"].get("native")
+    sections.append(("Sensitivity: input variant and non-standard take", variant_table(variants)))
+    bridge = _load(results / "bridge" / "summary.json")
+    if bridge:
+        sections.append(("B. Same-source reference", bridge_tables(bridge, native)))
+    estimation, sensitivity = _load(results / "sync_estimation" / "summary.json"), _load(results / "sync_sensitivity" / "summary.json")
+    if estimation or sensitivity:
+        sections.append(("C. Synchronisation", sync_tables(estimation, sensitivity)))
+    if noise:
+        sections.append(("D. Random error of the reference's descriptors", noise_text))
+    geometry = _load(results / "geometry" / "summary.json")
+    if geometry:
+        sections.append(("Camera geometry", geometry_table(geometry)))
+    return "\n".join(f"### {title}\n\n{body}" for title, body in sections)

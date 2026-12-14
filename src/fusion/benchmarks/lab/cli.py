@@ -37,6 +37,10 @@ def run_sam3d(args: argparse.Namespace) -> int:
     output = _resolve(args.output)
     takes = resolve_takes(args.subjects)
     root = source_root(output, args.source)
+    if args.check:
+        summary = sam3d.check_inputs(takes, root)
+        print(json.dumps({key: {"rows": value["rows"], "present": value["present"], "missing": len(value["missing"]), "unreadable": value["unreadable"]} for key, value in summary.items()}, indent=2))
+        return 0 if all(value["present"] == value["rows"] for value in summary.values()) else 1
     if args.source == "field":
         summary = sam3d.run_field(takes, root, limit=args.limit, overrides=args.override or ())
     else:
@@ -89,6 +93,21 @@ def run_evaluate(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_report(args: argparse.Namespace) -> int:
+    from . import figures, report
+    from .takes import standard_subjects
+
+    output = _resolve(args.output)
+    results = output / "results"
+    figure_dir = _resolve(args.figure_dir)
+    figures.descriptor_errors(results / "field" / "summary.json", figure_dir / "lab_validation_descriptor_errors.png")
+    figures.bland_altman_rom(results / "field" / "cycles.csv", figure_dir / "lab_validation_bland_altman_rom.png", standard_subjects())
+    target = results / "tables.md"
+    target.write_text(report.render(output), encoding="utf-8")
+    print(f"[lab/report] {target}")
+    return 0
+
+
 def run_analysis(args: argparse.Namespace) -> int:
     from . import analyses
 
@@ -115,6 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(sam3d)
     sam3d.add_argument("--source", choices=("field", "packaged"), default="field", help="field: rerun the private stage-1 stack (GPU); packaged: convert the package's results")
     sam3d.add_argument("--limit", type=int, default=None, help="only the first N rows per view (smoke test)")
+    sam3d.add_argument("--check", action="store_true", help="only verify that every mapping row has a readable file (exit 1 otherwise)")
     sam3d.add_argument("--override", nargs="*", default=None, help="OmegaConf overrides of the stage-1 config")
     sam3d.set_defaults(handler=run_sam3d)
     cycles = stages.add_parser("cycles", help="cycle records (private detector, hardware synchronisation)")
@@ -141,6 +161,10 @@ def build_parser() -> argparse.ArgumentParser:
     analysis.add_argument("--shifts", type=int, nargs="*", default=[-10, -5, -2, -1, 1, 2, 5, 10], help="side-view shifts of sync-sensitivity (rows)")
     analysis.add_argument("--ffmpeg", default=None, help="ffmpeg binary for sync-estimation (default: PATH)")
     analysis.set_defaults(handler=run_analysis)
+    report = stages.add_parser("report", help="figures and result tables from the stored results")
+    _add_common(report)
+    report.add_argument("--figure-dir", type=Path, default=Path("docs/figures"), help="where the figures go")
+    report.set_defaults(handler=run_report)
     return parser
 
 
