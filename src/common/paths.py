@@ -58,6 +58,9 @@ SAM3D_PERSON_ROOT = SAM3D_RESULTS_ROOT / "person"
 SAM3D_LOG_ROOT = SAM3D_RESULTS_ROOT / "logs"
 TRIANGULATED_ROOT = DATA_ROOT / "sam3d_triangulated" / "person"
 UNITY_BENCHMARK_ROOT = DATA_ROOT / "unity_benchmark"
+# Laboratory validation recording of 2026-12-04 (12 hardware-synchronised cameras,
+# 10-camera reference); see src/fusion/benchmarks/lab.
+LAB_VALIDATION_ROOT = DATA_ROOT / "lab_20261204_torso_rotation"
 
 # The public datasets and derived SAM3D caches are shared with other projects and
 # stay in the HP260146 account root; on the workstation they sit next to the data root.

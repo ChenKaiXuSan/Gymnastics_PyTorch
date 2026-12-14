@@ -1,0 +1,221 @@
+# Laboratory validation: analysis protocol
+
+Written 2026-12-14 and committed before any pose source was compared with the
+laboratory reference. Changes after that commit go in the deviations log at
+the end, with the reason and the date.
+
+## 1. Question
+
+The manuscript's statement that the fused pose measures trunk rotation with
+lower error than either camera rests on the private recordings, whose only
+reference is triangulated from the same two videos (agreement, not
+accuracy). The laboratory recording repeats the field layout next to a
+reference that does not use the two input videos. It answers four questions:
+
+- **A.** Against an independent reference, how large are the errors of the
+  trunk descriptors from view A, view B, the optical-axis prior and the full
+  model, and does the full model have the lowest error?
+- **B.** How far does a same-source reference, built the way the private one
+  was, differ from the independent reference, and does it rank the four
+  sources the same way?
+- **C.** How accurate is the offline synchronisation used for the field
+  videos, and how sensitive are the descriptors to a synchronisation error?
+- **D.** How large is the random error of the reference's own descriptors?
+
+## 2. Data
+
+Package `$GYMNASTICS_DATA_ROOT/lab_20261204_torso_rotation` (recorded
+2026-12-04, distribution version 2026-12-07). Five participants (P01–P05),
+none in the private recordings, perform standing → T-pose → repeated trunk
+rotation. Twelve Sony RX0 cameras share one hardware synchronisation and one
+calibration.
+
+| Role | Camera | Use |
+|---|---|---|
+| View A ("face") | `trunk2`, portrait, frontal | pipeline input |
+| View B ("side") | `trunk1`, portrait, on the participant's right | pipeline input |
+| Reference | `CAM1`–`CAM10` | 10-camera triangulated reference (`v20_opt`), never shown to the pipeline |
+
+The two input cameras' optical axes are 93° apart.
+
+**Takes.** The primary analysis uses the five takes with the standard frontal
++ lateral layout: P01 take01, P02 take02, P03 take01, P04 take01, P05 take01
+(pipeline ids 9001–9005). P02 take01 (id 9102) starts facing away from the
+frontal camera; it is processed the same way and reported separately, never
+pooled with the primary takes.
+
+## 3. Processing
+
+Every step below reuses the private pipeline's code and settings unless
+stated.
+
+1. **Time base.** Pipeline frame `i` is row `i` of the package's
+   `frame_mapping.npz` for both views, so the views are paired by the
+   hardware synchronisation (offset 0). The native rate is 60000/1001 fps.
+2. **SAM3D-Body inputs.**
+   - *Primary ("field").* The stage-1 model stack of the private recordings
+     (`src/configs/pose_estimation/sam3d_body.yaml`: ViTDet detection, MoGe-2
+     field of view, largest person, per frame) run on the original frames
+     turned upright. Lens distortion is left in and the focal length is
+     estimated, as for the field videos.
+   - *Sensitivity ("packaged").* The package's SAM3D-Body results
+     (undistorted images, calibrated focal length), converted without
+     inference. They contain runs of 23 missing frames (1–9 runs per file),
+     found while testing the cycle detector on them; this is why they are not
+     the primary input.
+3. **Cycles.** The private detector with its settings
+   (`segment_cycles_from_fused_body`: fused right-wrist azimuth,
+   `min_period_sec=0.8`, both directions, automatic reference angle), then the
+   turn-around middles of `cycle_alignment cycles private`. Cycles are
+   detected once, on the field inputs, and the same boundaries are used for
+   every analysis and input variant.
+   - Cycles that start earlier than 1.0 s before the package's visually
+     reviewed rotation onset (`rotation_approx`, ±0.5 s) are dropped: they
+     belong to the standing and T-pose phases.
+   - No other cycle is removed by hand.
+4. **Models.** The five fold checkpoints of the paper's private model
+   (`local/runs/cycle_aware/gymnastics_v1_1_equal_reliability_5fold_seed0`,
+   `last.ckpt`, the files hashed in the 2026-10-31 revision manifest). No
+   training, fine-tuning or selection on the laboratory data. Each fold model
+   predicts every laboratory participant. Each fold model is treated as one
+   realisation of the method: errors are computed per fold model and then
+   averaged over the five; the between-fold spread is reported. Poses are not
+   ensembled.
+5. **Reference.** `gt_mhr70.npz` (metres, calibrated world frame), attached
+   per cycle in the format of the private triangulated reference and read
+   only after prediction. It is canonicalised from its own hips and shoulders,
+   independently of the inputs, exactly as the private and public references
+   are.
+
+## 4. Analysis A: trunk descriptors against the independent reference
+
+**Measurement.** `fusion.analysis.native_measurement`, protocol version 2,
+unchanged: axial rotation = canonical x–z shoulder-versus-pelvis angle; ROM =
+Q95 − Q05; speed = P95 of |dθ/dt|; log dimensionless angular jerk; native
+timestamps; at least 60 valid frames and 80 % valid coverage; edge gaps
+excluded; internal gaps up to 10 % of a cycle bridged; the four sources and
+the reference share one validity mask per cycle; each physical cycle counted
+once. The raw native protocol is primary; `decimate2` and `savgol100ms` are
+the fixed sensitivity checks.
+
+**Sources.** View A, view B, prior (the model without its residual), full
+model.
+
+**Primary outcome.** Absolute ROM error of the full model versus each of the
+other three sources: field inputs, hardware synchronisation, five standard
+takes, mean over the five fold models. Speed and jerk are secondary outcomes
+with the same layout.
+
+**Statistics.** Five participants cannot support subject-level tests (the
+smallest two-sided Wilcoxon p is 0.0625), so none is reported.
+
+- Per participant and source: mean absolute error and signed bias over the
+  participant's eligible cycles; the five values are shown individually.
+- Across participants: mean of the participant means, with the number of
+  participants in which the full model's error is the lower one.
+- Paired difference (other source − full model) per cycle, summarised by a
+  linear mixed model with a random intercept per participant (estimate and
+  95 % CI). The CI is descriptive: cycles within a participant are not
+  independent replicates of the population.
+- Agreement of each source with the reference: Bland–Altman bias and 95 %
+  limits of agreement for repeated measurements (between- and
+  within-participant variance components, Bland and Altman 2007).
+- Between-fold spread of every participant-level error.
+
+**Wording fixed in advance.** For a descriptor, the full model is described
+as having "lower error than source X in this sample" only when its
+participant-mean error is lower in at least four of the five participants
+**and** the mixed-model 95 % CI of the paired difference excludes zero. If
+only one of the two holds, the result is described as "mixed". Otherwise the
+result is "no lower error was observed". A difference smaller than the
+reference's own split-half difference (analysis D) is described as within the
+reference's noise, whatever the above gives. No claim of population-level
+superiority, accuracy equivalence or clinical validity is made from five
+participants.
+
+**Pose accuracy (secondary).** Per-frame Procrustes-aligned error on the 12
+comparison joints and on the 20 major joints against the reference, through
+the model protocol's evaluator (phase-normalised two-cycle windows), for the
+same four sources, per participant and fold.
+
+**Camera geometry (descriptive).** Each view's optical-axis direction in the
+body frame, compared with the private recordings, to show whether the
+laboratory layout lies inside the training distribution.
+
+## 5. Analysis B: same-source reference
+
+A reference is built for the laboratory takes with the private recipe
+(`pseudo_gt`): calibrated intrinsics of each input camera (the RX0
+calibration, rotated to the upright image, in place of the chessboard
+intrinsics), per-participant extrinsics estimated from the 2D keypoints of
+the two videos (essential matrix, scale from the monocular depth), then
+triangulation of the SAM3D 2D keypoints.
+
+- **B1.** Descriptors of the same-source reference against the independent
+  reference: bias and absolute difference per descriptor.
+- **B2.** Errors of the four sources against the same-source reference, next
+  to their errors against the independent reference (analysis A): per
+  descriptor, whether the ordering of the four sources is the same, and the
+  ratio of the full model's apparent gain over each single view under the two
+  references.
+- **B3.** The same triangulation with the package's calibrated extrinsics in
+  place of the estimated ones, to separate the effect of extrinsic estimation
+  from that of sharing the 2D keypoints.
+
+## 6. Analysis C: synchronisation
+
+- **C1. Offset estimation.** The side stream of each take is cropped to
+  create known offsets of −90, −45, −12, 0, +12, +45 and +90 frames. The
+  field method (`cycle_alignment.offset`: DTW on the right-hand angle, audio
+  envelope cross-correlation, `choose_alignment_offset` with a 10-frame
+  tolerance) estimates the offset from the SAM3D sequences and the cameras'
+  own audio. Reported: signed and absolute error in frames per estimator
+  (DTW, audio, chosen) and which source the rule chose.
+- **C2. Sensitivity.** Analysis A is repeated with the side stream shifted
+  by ±1, ±2, ±5 and ±10 frames, cycle boundaries fixed. Reported: descriptor
+  errors of the prior and the full model against the shift.
+
+## 7. Analysis D: random error of the reference's descriptors
+
+The package's processing scripts are not distributed, so the reference cannot
+be recomputed with cameras left out. Instead the four trunk joints are
+re-triangulated per frame from the distributed Sapiens2 2D points
+(score ≥ 0.35, undistorted with the RX0 calibration, linear triangulation
+with a 20 px inlier gate) for two disjoint camera halves: CAM1, 3, 5, 7, 9
+and CAM2, 4, 6, 8, 10.
+
+- The descriptors of the two halves are compared per cycle under the
+  `savgol100ms` protocol (per-frame triangulation is unsmoothed). Their mean
+  absolute difference per descriptor is reported as the split-half
+  difference.
+- The same triangulation with all ten cameras is compared with the packaged
+  reference, to check the re-implementation.
+- Limit: an error common to both halves (for example the hip definition of
+  the 2D detector) is not captured. The packaged reference is also smoothed
+  in time (acceleration prior), which lowers its jerk; jerk errors are read
+  with that in mind.
+
+## 8. Sensitivity analyses
+
+- Packaged SAM3D inputs in place of the field inputs (same cycles; cycles
+  that fail eligibility because of the missing runs are counted).
+- P02 take01 (non-standard start orientation), reported on its own.
+- `decimate2` and `savgol100ms` measurement variants.
+
+## 9. What was known when this was written
+
+Read before writing: the package's documentation and accuracy summary, the
+array layouts of its files, one review-video frame, two upright input frames,
+and the output of the cycle detector on the packaged SAM3D results (which
+exposed the missing runs). No pose source had been compared with the
+laboratory reference, and no descriptor had been computed from either.
+
+## 10. Outputs
+
+`local/runs/lab_validation/` (inputs, cycle records, references, results,
+job logs). The results are summarised in
+`docs/research/lab_validation_results_2026-12-14.md`.
+
+## 11. Deviations log
+
+None at the time of the freezing commit.
