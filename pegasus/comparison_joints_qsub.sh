@@ -16,13 +16,13 @@
 #PBS -j o
 
 set -u
-REPO="${REPO:-/work/HP260146/chenkaixu/Gymnastics_PyTorch}"
+REPO="${REPO:-/work/HP260146/chenkaixu/TrunkRotation_SciRep/Gymnastics_PyTorch}"
 cd "$REPO" || exit 1
 : "${CMD:?CMD must be passed via qsub -v}"
 export PYTHONPATH="$REPO/src"
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
-export GYMNASTICS_DATA_ROOT=/work/HP260146/chenkaixu/gymnastics
+export GYMNASTICS_DATA_ROOT=/work/HP260146/chenkaixu/TrunkRotation_SciRep/Gymnastics_PyTorch_data
 ENVBIN=/home/SKIING/chenkaixu/miniconda3/envs/sam_3d_body/bin
 export PATH="$ENVBIN:$PATH"
 echo "[cmp_joints] host=$(hostname) cmd=$CMD start=$(date -Is)"

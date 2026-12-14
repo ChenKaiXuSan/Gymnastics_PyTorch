@@ -341,8 +341,9 @@ the residual is the closed-form rule. The long-term context is
 - `configs/`: runtime configuration grouped by domain.
 - `docs/`: current workflow, module, and runbook documentation.
 - `pegasus/`: NQSV job scripts for the cluster (one per stage family); see `pegasus/README.md`.
-- `paper/scientific_reports/`: local (git-ignored) manuscript workspace of the Scientific
-  Reports submission; generated builds are not part of the Python package.
+- `paper/scientific_report_initial/`: the Scientific Reports submission package. `paper` is a
+  git-ignored link to `../paper` (outside the repository since 2026-12-14); generated builds
+  are not part of the Python package.
 
 ## Verification
 

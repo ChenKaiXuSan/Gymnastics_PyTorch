@@ -30,7 +30,7 @@
 #PBS -j o
 
 set -u
-REPO="${REPO:-/work/HP260146/chenkaixu/Gymnastics_PyTorch}"
+REPO="${REPO:-/work/HP260146/chenkaixu/TrunkRotation_SciRep/Gymnastics_PyTorch}"
 cd "$REPO" || exit 1
 : "${DATA:?DATA (gymnastics|freeman|fit3d) must be passed via qsub -v}"
 : "${FOLD:?FOLD (fold_01..fold_05) must be passed via qsub -v}"
@@ -52,7 +52,7 @@ FOLD_JSON="$FOLDS_DIR/$FOLD.json"
 export PYTHONPATH="$REPO/src"
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
-export GYMNASTICS_DATA_ROOT=/work/HP260146/chenkaixu/gymnastics
+export GYMNASTICS_DATA_ROOT=/work/HP260146/chenkaixu/TrunkRotation_SciRep/Gymnastics_PyTorch_data
 
 ENVBIN=/home/SKIING/chenkaixu/miniconda3/envs/sam_3d_body/bin
 export PATH="$ENVBIN:$PATH"

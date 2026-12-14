@@ -22,7 +22,7 @@ import torch
 
 from common.paths import PROJECT_ROOT as REPO  # noqa: E402
 
-os.environ.setdefault("GYMNASTICS_DATA_ROOT", "/work/1/HP260146/chenkaixu/gymnastics")
+os.environ.setdefault("GYMNASTICS_DATA_ROOT", "/work/1/HP260146/chenkaixu/TrunkRotation_SciRep/Gymnastics_PyTorch_data")
 
 from fusion.keypoints.config import load_skeleton_spec
 from fusion.archive.rotation_aware.corruptions import CorruptionConfig, apply_corruptions

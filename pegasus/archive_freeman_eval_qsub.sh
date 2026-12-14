@@ -14,7 +14,7 @@
 #PBS -j o
 
 set -u
-REPO=/work/HP260146/chenkaixu/Gymnastics_PyTorch
+REPO=/work/HP260146/chenkaixu/TrunkRotation_SciRep/Gymnastics_PyTorch
 cd "$REPO" || exit 1
 SEED="${SEED:-0}"
 CONFIG="${CONFIG:-src/configs/archive/rotation_aware_freeman.yaml}"

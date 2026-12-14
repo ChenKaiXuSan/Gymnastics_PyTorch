@@ -26,7 +26,7 @@
 #PBS -j o
 
 set -u
-REPO=/work/HP260146/chenkaixu/Gymnastics_PyTorch
+REPO=/work/HP260146/chenkaixu/TrunkRotation_SciRep/Gymnastics_PyTorch
 cd "$REPO" || exit 1
 : "${DATA:?DATA must be passed via qsub -v}"
 SEED="${SEED:-0}"
@@ -38,7 +38,7 @@ OVERRIDES="${OVERRIDES:-}"
 export PYTHONPATH="$REPO/src"
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
-export GYMNASTICS_DATA_ROOT=/work/HP260146/chenkaixu/gymnastics
+export GYMNASTICS_DATA_ROOT=/work/HP260146/chenkaixu/TrunkRotation_SciRep/Gymnastics_PyTorch_data
 
 ENVBIN=/home/SKIING/chenkaixu/miniconda3/envs/sam_3d_body/bin
 export PATH="$ENVBIN:$PATH"

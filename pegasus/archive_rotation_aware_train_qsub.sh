@@ -17,7 +17,7 @@
 #PBS -j o
 
 set -u
-REPO=/work/HP260146/chenkaixu/Gymnastics_PyTorch
+REPO=/work/HP260146/chenkaixu/TrunkRotation_SciRep/Gymnastics_PyTorch
 cd "$REPO" || exit 1
 : "${CONFIG:?CONFIG must be passed via qsub -v}"
 : "${RUN_ID:?RUN_ID must be passed via qsub -v}"
@@ -26,7 +26,7 @@ cd "$REPO" || exit 1
 export PYTHONPATH="$REPO/src"
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
-export GYMNASTICS_DATA_ROOT=/work/HP260146/chenkaixu/gymnastics
+export GYMNASTICS_DATA_ROOT=/work/HP260146/chenkaixu/TrunkRotation_SciRep/Gymnastics_PyTorch_data
 
 echo "[ra_train] host=$(hostname) config=$CONFIG run_id=$RUN_ID ablation=$ABLATION start=$(date -Is)"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null || echo "[ra_train] nvidia-smi unavailable"

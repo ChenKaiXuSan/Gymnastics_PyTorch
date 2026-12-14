@@ -153,7 +153,7 @@ Current fuse behavior:
 The private dataset root is defined once, in `src/common/paths.py`
 (`DATA_ROOT`). It is taken from the `GYMNASTICS_DATA_ROOT` environment
 variable when set; otherwise the first existing known machine root is used
-(`/work/1/HP260146/chenkaixu/gymnastics` on HP260146, `/home/data/xchen/gymnastics`
+(`/work/1/HP260146/chenkaixu/TrunkRotation_SciRep/Gymnastics_PyTorch_data` on HP260146, `/home/data/xchen/gymnastics`
 on the lab workstation). Importing `common.paths` exports the resolved value back
 into the environment, so every `src/configs/**/*.yaml` can interpolate it with
 `${oc.env:GYMNASTICS_DATA_ROOT}`. Paths below are written relative to that root

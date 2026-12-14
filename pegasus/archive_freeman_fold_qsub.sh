@@ -19,7 +19,7 @@
 #PBS -j o
 
 set -u
-REPO=/work/HP260146/chenkaixu/Gymnastics_PyTorch
+REPO=/work/HP260146/chenkaixu/TrunkRotation_SciRep/Gymnastics_PyTorch
 cd "$REPO" || exit 1
 
 : "${FOLD:?FOLD (fold_01..fold_05) must be passed via qsub -v}"
