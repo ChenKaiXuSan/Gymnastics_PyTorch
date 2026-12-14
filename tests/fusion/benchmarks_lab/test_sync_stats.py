@@ -67,6 +67,26 @@ def test_summary_counts_participants_and_applies_the_fixed_wording():
     assert face["model_better_participants"] == 5 and face["other_minus_model_participant_mean"] == pytest.approx(3.0, abs=0.2)
     assert face["mixed_model"]["ci95"][0] > 0 and face["wording"].startswith("lower error")
     assert summary["sources"]["model"]["rom_deg"]["bias_mean_of_participants"] == pytest.approx(-3.0, abs=0.2)
+    assert summary["sources"]["model"]["rom_deg"]["reference_mean_of_participants"] == pytest.approx(50.0)
+
+
+def test_mixed_interval_uses_the_small_sample_t_quantile():
+    rng = np.random.default_rng(5)
+    groups = np.repeat(np.arange(5), 9)
+    values = 1.0 + np.repeat(rng.normal(scale=1.0, size=5), 9) + rng.normal(scale=0.3, size=len(groups))
+    result = stats.mixed_difference(values, groups)
+    width, wald = np.diff(result["ci95"])[0], np.diff(result["ci95_wald_normal"])[0]
+    assert width / wald == pytest.approx(2.776 / 1.960, rel=1e-3)  # t(4) against the normal quantile
+    assert result["ci95"][0] < result["estimate"] < result["ci95"][1]
+
+
+def test_participant_errors_use_only_cycles_eligible_under_every_fold():
+    table = _table()
+    table.loc[(table.subject == "9001") & (table.cycle == 0) & (table.fold == "fold_01"), "rom_deg_error"] = 1000.0
+    dropped = table[~((table.fold == "fold_02") & (table.subject == "9001") & (table.cycle == 0))]
+    summary = stats.summarize(dropped, subjects=["9001", "9002", "9003", "9004", "9005"])
+    assert summary["cycles_per_subject"]["9001"] == 5
+    assert summary["sources"]["model"]["rom_deg"]["error_participants"]["9001"] < 10.0
 
 
 def test_outcome_wording_follows_the_protocol():

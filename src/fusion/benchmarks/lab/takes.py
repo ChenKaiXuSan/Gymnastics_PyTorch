@@ -89,11 +89,16 @@ def load_frame_mapping(take: LabTake, root: Path = LAB_VALIDATION_ROOT) -> dict[
     """Native frame numbers of both trunk cameras for every mapping row.
 
     Returns:
-        ``{"face": frames [N], "side": frames [N], "seconds": relative time [N]}``.
+        ``{"face": frames [N], "side": frames [N], "seconds": time since row 0 [N],
+        "reference_seconds": time on the reference camera's clock [N]}``. The
+        package's phase markers are on the reference clock, which starts up to
+        0.18 s before row 0.
     """
     with np.load(trial_dir(take, root) / "frame_mapping.npz") as mapping:
         result = {view: np.asarray(mapping[f"{camera}_frame"], dtype=np.int64) for view, camera in VIEW_CAMERAS.items()}
         result["seconds"] = np.asarray(mapping["relative_seconds"], dtype=np.float64)
+    manifest = json.loads((trial_dir(take, root) / "manifest.json").read_text(encoding="utf-8"))
+    result["reference_seconds"] = result["seconds"] + float(manifest["start_reference_pts_seconds"])
     for view in VIEW_CAMERAS:
         if np.any(np.diff(result[view]) != 1):
             raise ValueError(f"{take.trial}: {view} frames are not consecutive in the mapping")

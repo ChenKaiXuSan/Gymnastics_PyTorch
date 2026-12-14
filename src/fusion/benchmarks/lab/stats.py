@@ -51,10 +51,14 @@ def participant_table(table):
 
 
 def mixed_difference(values: np.ndarray, groups: np.ndarray) -> dict[str, Any]:
-    """Random-intercept estimate of a mean paired difference with a Wald 95 % CI.
+    """Random-intercept estimate of a mean paired difference with a 95 % CI.
 
-    Falls back to the participant-mean t interval when the mixed model does
-    not converge (boundary variance with five groups is common).
+    The interval is the mixed model's estimate +- t(participants - 1) times its
+    standard error. The model's own Wald interval uses the normal
+    distribution, which is too narrow with five participants (it is kept as
+    ``ci95_wald_normal``). Falls back to the participant-mean t interval when
+    the mixed model does not converge (boundary variance with five groups is
+    common).
     """
     import pandas as pd
     import statsmodels.formula.api as smf
@@ -72,11 +76,12 @@ def mixed_difference(values: np.ndarray, groups: np.ndarray) -> dict[str, Any]:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             fit = smf.mixedlm("d ~ 1", frame, groups=frame["g"]).fit(reml=True)
-        estimate = float(fit.params["Intercept"])
-        low, high = (float(v) for v in fit.conf_int().loc["Intercept"])
-        if not all(np.isfinite([estimate, low, high])):
+        estimate, error = float(fit.params["Intercept"]), float(fit.bse["Intercept"])
+        wald = [float(v) for v in fit.conf_int().loc["Intercept"]]
+        if not all(np.isfinite([estimate, error, *wald])) or len(means) < 2:
             raise ValueError("non-finite mixed-model estimate")
-        return {"method": "random-intercept mixed model (REML)", "estimate": estimate, "ci95": [low, high], "between_sd": float(np.sqrt(max(float(fit.cov_re.iloc[0, 0]), 0.0))), "within_sd": float(np.sqrt(fit.scale)), "participant_mean_t_interval": fallback["ci95"]}
+        half = float(stats.t.ppf(0.975, len(means) - 1) * error)
+        return {"method": "random-intercept mixed model (REML), t interval with participants - 1 degrees of freedom", "estimate": estimate, "standard_error": error, "ci95": [estimate - half, estimate + half], "ci95_wald_normal": wald, "between_sd": float(np.sqrt(max(float(fit.cov_re.iloc[0, 0]), 0.0))), "within_sd": float(np.sqrt(fit.scale)), "participant_mean_t_interval": fallback["ci95"]}
     except Exception as exc:  # noqa: BLE001 - any fitting failure falls back to the simple interval
         return {**fallback, "mixed_model_error": str(exc)}
 
@@ -107,7 +112,12 @@ def bland_altman_repeated(differences: np.ndarray, groups: np.ndarray) -> dict[s
 
 
 def outcome_wording(better: int, participants: int, estimate: float, ci95: Sequence[float]) -> str:
-    """The wording fixed in the protocol for one descriptor and one comparison source."""
+    """The wording fixed in the protocol for one descriptor and one comparison source.
+
+    "The interval excludes zero" is read as excluding zero in the model's
+    favour; an interval that excludes zero against the model is reported as
+    such instead of counting towards "mixed" (protocol deviations log, 1).
+    """
     majority = participants >= 5 and better >= 4 or participants < 5 and better == participants
     excludes_zero_in_favour = ci95[0] > 0
     if majority and excludes_zero_in_favour:
@@ -125,6 +135,9 @@ def summarize(table, *, subjects: Sequence[str], protocol: str = "native") -> di
     if subset.empty:
         raise ValueError(f"no rows for protocol {protocol} and subjects {list(subjects)}")
     averaged = fold_average(subset)
+    # Participant-level errors use the same cycles as the fold averages: those eligible under every fold model.
+    complete = averaged[["subject", "cycle"]].drop_duplicates()
+    subset = subset.merge(complete, on=["subject", "cycle"])
     participants = participant_table(subset)
     result: dict[str, Any] = {"protocol": protocol, "subjects": sorted(averaged["subject"].unique().tolist()), "cycles": int(averaged[averaged["variant"] == "model"].shape[0]), "cycles_per_subject": {s: int(n) for s, n in averaged[averaged["variant"] == "model"].groupby("subject")["cycle"].nunique().items()}, "sources": {}, "comparisons": []}
     for source in [s for s in averaged["variant"].unique() if s in SOURCES] + [s for s in sorted(averaged["variant"].unique()) if s not in SOURCES]:
@@ -138,7 +151,8 @@ def summarize(table, *, subjects: Sequence[str], protocol: str = "native") -> di
                 "error_fold_sd_participants": {s: float(v) for s, v in zip(person["subject"], person[f"{metric}_error_fold_sd"])},
                 "bias_mean_of_participants": float(person[f"{metric}_bias"].mean()),
                 "bias_participants": {s: float(v) for s, v in zip(person["subject"], person[f"{metric}_bias"])},
-                "reference_mean": float(cycles[f"{metric}_reference"].mean()),
+                "reference_mean_of_participants": float(cycles.groupby("subject")[f"{metric}_reference"].mean().mean()),
+                "reference_mean_all_cycles": float(cycles[f"{metric}_reference"].mean()),
                 "bland_altman": bland_altman_repeated(cycles[f"{metric}_bias"].to_numpy(), cycles["subject"].to_numpy()),
             }
         result["sources"][source] = entry
@@ -185,7 +199,8 @@ def write_tables(rows: list[dict], exclusions: list[dict], procrustes: list[dict
             if ((table["protocol"] == protocol) & table["subject"].isin(present)).any():
                 group["measurement"][protocol] = summarize(table, subjects=present, protocol=protocol)
         native = table[(table["protocol"] == "native") & table["subject"].isin(present)]
-        physical = native[native["variant"] == "model"].groupby("subject")["cycle"].nunique()
+        physical = fold_average(native)
+        physical = physical[physical["variant"] == "model"].groupby("subject")["cycle"].nunique()
         dropped = pd.DataFrame(exclusions)
         if not dropped.empty:
             dropped = dropped[(dropped["protocol"] == "native") & dropped["subject"].astype(str).isin(present)].drop_duplicates(["subject", "cycle"])

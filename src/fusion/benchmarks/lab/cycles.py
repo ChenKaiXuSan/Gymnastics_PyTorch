@@ -138,7 +138,7 @@ def build_records(takes: Sequence[LabTake], input_root: Path, cycle_root: Path, 
         side, side_present = load_view_rows(input_root, take, "side", rows)
         spans, detection = detect_spans(fill_missing_rows(face, face_present), fill_missing_rows(side, side_present))
         onset = rotation_onset_seconds(take, root)
-        first_row = int(np.searchsorted(mapping["seconds"], onset - ONSET_MARGIN_SECONDS))
+        first_row = int(np.searchsorted(mapping["reference_seconds"], onset - ONSET_MARGIN_SECONDS))
         kept = [span for span in spans if span.start >= first_row]
         extra = {
             "rows": rows,

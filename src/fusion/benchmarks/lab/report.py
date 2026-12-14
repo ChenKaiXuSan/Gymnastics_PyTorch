@@ -59,8 +59,8 @@ def sources_table(native: dict) -> str:
         for source, source_name in SOURCES:
             entry = native["sources"][source][metric]
             errors = entry["error_participants"]
-            rows.append([name, source_name, _f(entry["error_mean_of_participants"], digits), f"{_f(min(errors.values()), digits)} to {_f(max(errors.values()), digits)}", _f(entry["bias_mean_of_participants"], digits), _f(entry["reference_mean"], digits)])
-    return _table(["Descriptor", "Source", "Abs. error (mean of participants)", "Participant range", "Bias", "Reference mean"], rows)
+            rows.append([name, source_name, _f(entry["error_mean_of_participants"], digits), f"{_f(min(errors.values()), digits)} to {_f(max(errors.values()), digits)}", _f(entry["bias_mean_of_participants"], digits), _f(entry["reference_mean_of_participants"], digits)])
+    return _table(["Descriptor", "Source", "Abs. error (mean of participants)", "Participant range", "Bias (mean of participants)", "Reference (mean of participants)"], rows)
 
 
 def participants_table(native: dict, key: str = "error") -> str:
@@ -81,12 +81,13 @@ def comparisons_table(native: dict, noise: dict | None = None) -> str:
     for comparison in native["comparisons"]:
         metric, d = comparison["metric"], digits[comparison["metric"]]
         mixed = comparison["mixed_model"]
-        row = [labels[metric], names[comparison["other"]], f"{comparison['model_better_participants']}/{comparison['participants']}", _f(comparison["other_minus_model_participant_mean"], d), f"{_f(mixed['estimate'], d)} [{_f(mixed['ci95'][0], d)}, {_f(mixed['ci95'][1], d)}]", comparison["wording"]]
+        wald = mixed.get("ci95_wald_normal")
+        row = [labels[metric], names[comparison["other"]], f"{comparison['model_better_participants']}/{comparison['participants']}", _f(comparison["other_minus_model_participant_mean"], d), f"{_f(mixed['estimate'], d)} [{_f(mixed['ci95'][0], d)}, {_f(mixed['ci95'][1], d)}]", "n/a" if wald is None else f"[{_f(wald[0], d)}, {_f(wald[1], d)}]", comparison["wording"]]
         if noise is not None:
             floor = noise.get(metric)
             row.append("n/a" if floor is None else ("yes" if abs(comparison["other_minus_model_participant_mean"]) < floor else "no"))
         rows.append(row)
-    header = ["Descriptor", "Compared with", "Participants with lower model error", "Other - model (participant mean)", "Mixed model estimate [95% CI]", "Protocol wording"]
+    header = ["Descriptor", "Compared with", "Participants with lower model error", "Other - model (participant mean)", "Mixed model estimate [95% CI, t]", "Wald interval (normal)", "Protocol wording"]
     return _table(header + (["Smaller than split-half difference"] if noise is not None else []), rows)
 
 
@@ -96,7 +97,7 @@ def agreement_table(native: dict) -> str:
         for source, source_name in SOURCES:
             a = native["sources"][source][metric]["bland_altman"]
             rows.append([name, source_name, a["observations"], _f(a["bias"], digits), f"{_f(a['loa_low'], digits)} to {_f(a['loa_high'], digits)}", _f(a["within_sd"], digits), _f(a["between_sd"], digits)])
-    return _table(["Descriptor", "Source", "Cycles", "Bias", "95% limits of agreement", "Within-participant SD", "Between-participant SD"], rows)
+    return _table(["Descriptor", "Source", "Cycles", "Bias (all cycles)", "95% limits of agreement", "Within-participant SD", "Between-participant SD"], rows)
 
 
 def fold_spread_table(native: dict) -> str:
@@ -125,8 +126,8 @@ def measurement_sensitivity_table(group: dict) -> str:
         if native is None:
             continue
         for metric, name, digits in METRICS:
-            rows.append([protocol_name, name, native["cycles"], *[_f(native["sources"][source][metric]["error_mean_of_participants"], digits) for source, _ in SOURCES], _f(native["sources"]["model"][metric]["reference_mean"], digits)])
-    return _table(["Measurement", "Descriptor", "Cycles", *[name for _, name in SOURCES], "Reference mean"], rows)
+            rows.append([protocol_name, name, native["cycles"], *[_f(native["sources"][source][metric]["error_mean_of_participants"], digits) for source, _ in SOURCES], _f(native["sources"]["model"][metric]["reference_mean_of_participants"], digits)])
+    return _table(["Measurement", "Descriptor", "Cycles", *[name for _, name in SOURCES], "Reference (mean of participants)"], rows)
 
 
 def variant_table(variants: dict[str, dict | None]) -> str:
@@ -160,8 +161,14 @@ def bridge_tables(bridge: dict, field_native: dict) -> str:
                 continue
             errors = {source: native_block["sources"][source][metric]["error_mean_of_participants"] for source, _ in SOURCES}
             order = " < ".join(dict(SOURCES)[s] for s in sorted(errors, key=errors.get))
-            rows.append([metric_name, name, native_block["cycles"], *[_f(errors[source], digits) for source, _ in SOURCES], _f(errors["face"] - errors["model"], digits), _f(errors["side"] - errors["model"], digits), order])
-    parts.append("Errors of the four sources under each reference (mean of participants, native protocol):\n\n" + _table(["Descriptor", "Scored against", "Cycles", *[name for _, name in SOURCES], "View A - model", "View B - model", "Order (lowest error first)"], rows))
+            gains = {source: errors[source] - errors["model"] for source in ("face", "side")}
+            if name == "10-camera reference":
+                independent = gains
+                ratios = ["1 (definition)", "1 (definition)"]
+            else:
+                ratios = [_f(gains[source] / independent[source], 2) if abs(independent[source]) > 1e-9 else "n/a" for source in ("face", "side")]
+            rows.append([metric_name, name, native_block["cycles"], *[_f(errors[source], digits) for source, _ in SOURCES], _f(gains["face"], digits), _f(gains["side"], digits), *ratios, order])
+    parts.append("Errors of the four sources under each reference (mean of participants, native protocol). The gain is the single view's error minus the full model's; the ratio divides the gain under a same-source reference by the gain under the 10-camera reference (unstable when the latter is near zero):\n\n" + _table(["Descriptor", "Scored against", "Cycles", *[name for _, name in SOURCES], "Gain over view A", "Gain over view B", "Ratio, view A", "Ratio, view B", "Order (lowest error first)"], rows))
     return "\n".join(parts)
 
 
@@ -207,13 +214,17 @@ def noise_tables(noise: dict) -> tuple[str, dict[str, float]]:
 
 
 def geometry_table(geometry: dict) -> str:
-    names = {"face_horizontal_from_frontal_deg": "View A: horizontal angle from the frontal axis", "face_elevation_deg": "View A: elevation", "side_horizontal_from_frontal_deg": "View B: horizontal angle from the frontal axis", "side_elevation_deg": "View B: elevation", "between_views_deg": "Angle between the two optical axes"}
+    names = {"face_horizontal_from_frontal_deg": "View A: horizontal angle to the antero-posterior axis, folded to 0-90", "face_elevation_deg": "View A: elevation", "side_horizontal_from_frontal_deg": "View B: horizontal angle to the antero-posterior axis, folded to 0-90", "side_elevation_deg": "View B: elevation", "between_views_deg": "Angle between the two optical axes"}
     subjects = list(next(iter(geometry["quantities"].values()))["lab"])
     rows = []
     for key, name in names.items():
         entry = geometry["quantities"][key]
         private = entry["private"]
         rows.append([name, f"{_f(private['median'], 1)} [{_f(private['p05'], 1)}, {_f(private['p95'], 1)}]", f"{_f(private['min'], 1)} to {_f(private['max'], 1)}", *[_f(entry["lab"][s]["value"], 1) for s in subjects]])
+    azimuth = geometry.get("lab_azimuth_deg", {})
+    if azimuth:
+        rows.append(["View A: unfolded azimuth (0 = seen from the front, 180 = from behind)", "see range", f"{_f(geometry['private_face_azimuth_deg']['min'], 1)} to {_f(geometry['private_face_azimuth_deg']['max'], 1)}", *[_f(azimuth[s]["face"], 1) for s in subjects]])
+        rows.append(["View B: unfolded azimuth (sign = side of the body)", f"{geometry['private_side_camera_on_positive_x']} of {geometry['private_persons']} positive", "n/a", *[_f(azimuth[s]["side"], 1) for s in subjects]])
     return _table(["Quantity (deg, body frame)", f"Private, median [5th, 95th] (n = {geometry['private_persons']})", "Private range", *[label(s) for s in subjects]], rows)
 
 

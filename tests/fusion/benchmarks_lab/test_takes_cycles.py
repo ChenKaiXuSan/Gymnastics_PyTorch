@@ -21,6 +21,19 @@ def test_registry_has_five_standard_takes_and_one_separate_take():
         resolve_takes(["1"])
 
 
+def test_onset_cut_uses_the_reference_clock(tmp_path, monkeypatch):
+    import fusion.benchmarks.lab.takes as takes
+
+    trial = tmp_path / "synchronization" / "trials" / "t"
+    trial.mkdir(parents=True)
+    np.savez(trial / "frame_mapping.npz", trunk1_frame=np.arange(3, 13), trunk2_frame=np.arange(10), relative_seconds=np.arange(10) / 10.0)
+    (trial / "manifest.json").write_text(json.dumps({"start_reference_pts_seconds": 0.2}))
+    monkeypatch.setattr(takes, "trial_dir", lambda take, root=None: trial)
+    mapping = takes.load_frame_mapping(BY_SUBJECT["9001"])
+    assert mapping["seconds"][0] == 0.0 and mapping["reference_seconds"][0] == pytest.approx(0.2)
+    assert list(mapping["face"][:2]) == [0, 1] and list(mapping["side"][:2]) == [3, 4]
+
+
 def test_missing_rows_are_interpolated_for_detection_only():
     keypoints = np.zeros((5, 70, 3))
     keypoints[:, :, 0] = np.arange(5)[:, None]

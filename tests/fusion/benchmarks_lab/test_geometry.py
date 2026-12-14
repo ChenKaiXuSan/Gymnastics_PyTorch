@@ -71,6 +71,23 @@ def test_triangulation_recovers_points_and_rejects_an_outlier_camera():
     assert np.allclose(recovered, points, atol=1e-4) and (views == len(cameras) - 1).all()
 
 
+def test_axis_angles_keep_the_direction_next_to_the_folded_angle():
+    from fusion.benchmarks.lab.analyses import _line_azimuth, axis_angles
+
+    front = axis_angles(np.tile([0.0, -0.2, 0.98], (5, 1)))
+    behind = axis_angles(np.tile([0.0, -0.2, -0.98], (5, 1)))
+    assert front["horizontal_from_frontal_deg"] == pytest.approx(behind["horizontal_from_frontal_deg"]) == pytest.approx(0.0)
+    assert front["azimuth_deg"] == pytest.approx(0.0) and abs(behind["azimuth_deg"]) == pytest.approx(180.0)
+    assert front["elevation_deg"] < 0
+    # A missing row leaves a NaN in place without spoiling the rest of the series.
+    angles = np.linspace(0.0, 4.0, 9)
+    points = np.zeros((9, 2, 3))
+    points[:, 1] = np.c_[np.cos(angles), np.zeros(9), np.sin(angles)]
+    points[3] = np.nan
+    series = _line_azimuth(points, 0, 1, np.array([0.0, 1.0, 0.0]), (np.array([1.0, 0.0, 0.0]), np.array([0.0, 0.0, 1.0])))
+    assert np.isnan(series[3]) and np.allclose(np.delete(series, 3), np.delete(angles, 3))
+
+
 def test_triangulation_needs_two_confident_cameras():
     cameras = _ring()
     points = np.zeros((3, 3))

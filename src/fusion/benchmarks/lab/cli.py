@@ -123,6 +123,8 @@ def run_analysis(args: argparse.Namespace) -> int:
         analyses.run_gt_noise(output, takes)
     elif args.which == "geometry":
         analyses.run_geometry(output, takes)
+    elif args.which == "line-decomposition":
+        analyses.run_line_decomposition(output, takes)
     print(f"[lab/analysis] {args.which}: done")
     return 0
 
@@ -155,9 +157,9 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(evaluate)
     evaluate.add_argument("--name", default="field", help="prediction set")
     evaluate.set_defaults(handler=run_evaluate)
-    analysis = stages.add_parser("analysis", help="secondary analyses: bridge, sync-estimation, sync-sensitivity, gt-noise, geometry")
+    analysis = stages.add_parser("analysis", help="secondary analyses: bridge, sync-estimation, sync-sensitivity, gt-noise, geometry; line-decomposition is exploratory")
     _add_common(analysis)
-    analysis.add_argument("which", choices=("bridge", "sync-estimation", "sync-sensitivity", "gt-noise", "geometry"))
+    analysis.add_argument("which", choices=("bridge", "sync-estimation", "sync-sensitivity", "gt-noise", "geometry", "line-decomposition"))
     analysis.add_argument("--shifts", type=int, nargs="*", default=[-10, -5, -2, -1, 1, 2, 5, 10], help="side-view shifts of sync-sensitivity (rows)")
     analysis.add_argument("--ffmpeg", default=None, help="ffmpeg binary for sync-estimation (default: PATH)")
     analysis.set_defaults(handler=run_analysis)

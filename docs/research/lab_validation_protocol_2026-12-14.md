@@ -219,3 +219,53 @@ job logs). The results are summarised in
 ## 11. Deviations log
 
 None at the time of the freezing commit.
+
+### 2026-12-14, before the primary (field) inputs were complete
+
+Made after an independent review of the analysis code and a shake-down of the
+chain on the package's own SAM3D results (the sensitivity input of section 8),
+while the SAM3D rerun that feeds the primary analysis was still running. No
+field-input result existed.
+
+1. **Wording rule (section 4), clarified.** "The CI excludes zero" is read as
+   excluding zero in the full model's favour. Read literally, an interval that
+   excludes zero *against* the model with no participant in its favour would
+   be "mixed"; it is reported as "no lower error was observed (the model's
+   error was higher; interval excludes zero)".
+2. **Interval of the mixed model (section 4).** The interval is the mixed
+   model's estimate ± t(participants − 1) × its standard error instead of the
+   model's normal-quantile Wald interval, which covered about 89 % in a
+   simulation with five participants. The wider interval decides the wording;
+   the Wald interval is tabulated next to it.
+3. **Rotation onset (section 3.3).** The package's onset marker is on the
+   reference camera's clock, which starts up to 0.18 s before mapping row 0.
+   The first version of the code compared it with the time since row 0; the
+   cut now uses the reference clock.
+4. **Loading (section 3).** The lab takes are read by mapping row, a missing
+   row being an invalid frame. The private raw loader stacks the frames that
+   exist, so a gap in one view would shift the pairing of every later frame.
+   The two are identical when no row is missing.
+5. **Same-source reference (section 5).** The per-take fit is used directly.
+   The private recipe's fallback to a consensus pose of the rig cluster is
+   not applied: the laboratory has one rig and six takes.
+6. **Synchronisation (section 6).** `librosa` is not installed on this
+   system. `estimate_offset_by_dtw` then silently replaces its DTW by a
+   cross-correlation although the DTW does not need the library; the DTW
+   branch, which the private records were written with, is forced. The audio
+   is decoded and resampled by ffmpeg and the RMS envelope (same frame and
+   hop length, centred frames) is computed with NumPy.
+7. **Reference noise (section 7).** The 20 major joints are re-triangulated
+   (the trunk angle uses four of them), so the reference halves pass through
+   the same canonicalisation as every other pose. Each camera pair proposes a
+   triangulation and the proposal with the most cameras within 20 px defines
+   the inliers; a plain gate after one all-camera solution lets a single
+   outlier camera spoil the solution it is gated against.
+8. **Per-frame Procrustes error (section 4).** Each source is scored on its
+   own valid joints, as in the paper's evaluator.
+9. **Camera geometry.** Reported as the horizontal angle to the
+   antero-posterior axis folded to 0–90° (what the fusion rule sees), the
+   unfolded azimuth, the elevation and the unfolded angle between the two
+   optical axes.
+10. **SAM3D rerun.** An eight-row smoke job ran on the first rows of P01
+    while that take's full job was starting; every input file is verified
+    readable before the analysis (`benchmark-lab sam3d --check`).

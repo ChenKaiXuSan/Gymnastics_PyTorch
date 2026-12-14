@@ -96,6 +96,12 @@ def run_bridge(output: Path, takes: Sequence[LabTake], *, source: str = "field",
     from .reference import load_packaged_reference
 
     cycle_root, input_root = output / "cycles", output / f"inputs_{source}"
+    # The upright RX0 intrinsics describe the original frames only; the package's own SAM3D results live in rectified images.
+    for take in takes:
+        for view in ("face", "side"):
+            summary = same_source.view_dir(input_root, take, view) / "run_summary.json"
+            if not summary.is_file() or json.loads(summary.read_text(encoding="utf-8")).get("source") != "field":
+                raise ValueError(f"{summary}: the same-source reference needs completed field inputs")
     references, extrinsics = same_source.build(takes, input_root, cycle_root)
     for kind, by_subject in references.items():
         target = output / "reference_same_source" / kind
@@ -206,14 +212,19 @@ def run_gt_noise(output: Path, takes: Sequence[LabTake]) -> dict[str, Any]:
 def axis_angles(axes: np.ndarray) -> dict[str, float]:
     """Mean optical-axis direction in the body frame (x lateral, y long axis, z antero-posterior).
 
-    Returns the horizontal angle from the antero-posterior axis (0 = frontal,
-    90 = lateral) and the elevation above the horizontal plane, in degrees.
+    Returns the horizontal angle between the optical axis and the
+    antero-posterior axis folded to 0-90 degrees (0 = along it, from the front
+    or from behind; 90 = lateral, from either side -- the fusion rule uses
+    ``d d^T`` and does not see the sign), the unfolded azimuth
+    ``atan2(x, z)`` in -180..180, and the elevation above the horizontal
+    plane, in degrees.
     """
     usable = np.linalg.norm(axes, axis=1) > 0.5
     mean = axes[usable].mean(axis=0)
     mean = mean / np.linalg.norm(mean)
     return {
         "horizontal_from_frontal_deg": float(np.degrees(np.arctan2(abs(mean[0]), abs(mean[2])))),
+        "azimuth_deg": float(np.degrees(np.arctan2(mean[0], mean[2]))),
         "elevation_deg": float(np.degrees(np.arcsin(np.clip(mean[1], -1.0, 1.0)))),
         "axis": [float(v) for v in mean],
     }
@@ -234,7 +245,7 @@ def run_geometry(output: Path, takes: Sequence[LabTake], *, predictions: str = "
         path = sorted((output / "predictions" / predictions).glob(f"fold_*/person_{take.subject_id}.npz"))[0]
         data = load_prediction(path)
         entry = {"face": axis_angles(data["depth_a"]), "side": axis_angles(data["depth_b"])}
-        entry["between_views_deg"] = float(np.degrees(np.arccos(np.clip(abs(float(np.dot(entry["face"]["axis"], entry["side"]["axis"]))), 0.0, 1.0))))
+        entry["between_views_deg"] = float(np.degrees(np.arccos(np.clip(float(np.dot(entry["face"]["axis"], entry["side"]["axis"])), -1.0, 1.0))))
         lab[take.subject_id] = entry
     extra = [] if private_persons is None else [f"data.options.persons=[{','.join(repr(str(p)) for p in private_persons)}]"]
     cfg = compose_config(data_overrides("gymnastics", fold_files("gymnastics")[0], extra))
@@ -243,7 +254,7 @@ def run_geometry(output: Path, takes: Sequence[LabTake], *, predictions: str = "
     private = []
     for sample in samples:
         entry = {"face": axis_angles(sample.depth_a), "side": axis_angles(sample.depth_b)}
-        entry["between_views_deg"] = float(np.degrees(np.arccos(np.clip(abs(float(np.dot(entry["face"]["axis"], entry["side"]["axis"]))), 0.0, 1.0))))
+        entry["between_views_deg"] = float(np.degrees(np.arccos(np.clip(float(np.dot(entry["face"]["axis"], entry["side"]["axis"])), -1.0, 1.0))))
         private.append(entry)
 
     def spread(values: Sequence[float]) -> dict[str, float]:
@@ -257,7 +268,13 @@ def run_geometry(output: Path, takes: Sequence[LabTake], *, predictions: str = "
         "side_elevation_deg": lambda e: e["side"]["elevation_deg"],
         "between_views_deg": lambda e: e["between_views_deg"],
     }
-    summary = {"private_persons": len(private), "quantities": {}}
+    summary = {
+        "private_persons": len(private),
+        "private_face_azimuth_deg": spread([entry["face"]["azimuth_deg"] for entry in private]),
+        "private_side_camera_on_positive_x": int(sum(entry["side"]["azimuth_deg"] > 0 for entry in private)),
+        "lab_azimuth_deg": {subject: {"face": entry["face"]["azimuth_deg"], "side": entry["side"]["azimuth_deg"]} for subject, entry in lab.items()},
+        "quantities": {},
+    }
     for name, getter in quantities.items():
         distribution = np.array([getter(entry) for entry in private])
         summary["quantities"][name] = {
@@ -265,3 +282,72 @@ def run_geometry(output: Path, takes: Sequence[LabTake], *, predictions: str = "
             "lab": {subject: {"value": getter(entry), "private_percentile": float((distribution < getter(entry)).mean() * 100)} for subject, entry in lab.items()},
         }
     return _write(output / "results" / "geometry" / "summary.json", summary)
+
+
+def _line_azimuth(points: np.ndarray, left: int, right: int, vertical: np.ndarray, basis: tuple[np.ndarray, np.ndarray]) -> np.ndarray:
+    """Unwrapped azimuth (rad) of the left-to-right line of two joints in the plane normal to ``vertical``."""
+    line = points[:, right] - points[:, left]
+    line = line - np.outer(line @ vertical, vertical)
+    angle = np.arctan2(line @ basis[1], line @ basis[0])
+    finite = np.isfinite(angle)
+    angle[finite] = np.unwrap(angle[finite])  # a missing row must not turn the rest of the series into NaN
+    return angle
+
+
+def run_line_decomposition(output: Path, takes: Sequence[LabTake], *, source: str = "field") -> dict[str, Any]:
+    """Exploratory, not part of the protocol: shoulder-line and hip-line rotation of each view against the reference.
+
+    The trunk descriptor is the shoulder line's angle relative to the pelvis
+    line. To see which of the two lines a single-view estimate gets wrong,
+    each view's keypoints are rotated into the calibrated world frame (the
+    calibration is used for this diagnosis only) and the azimuth of both
+    lines about the participant's long axis is compared with the reference:
+    per cycle the range (Q95 - Q05) of each line's azimuth, and per take the
+    regression slope of the view's azimuth on the reference's (1 = same
+    amplitude).
+    """
+    from .cycles import load_view_rows
+    from .reference import load_packaged_reference
+    from .same_source import upright_camera
+    from .takes import load_frame_mapping
+
+    joints = {"left-shoulder": 5, "right-shoulder": 6, "left-hip": 9, "right-hip": 10}
+    cameras = {view: upright_camera(view) for view in ("face", "side")}
+    result: dict[str, Any] = {"takes": {}}
+    for take in takes:
+        rows, _, bounds = cycle_frames(output / "cycles", take.subject_id)
+        reference = load_packaged_reference(take, drop_filled=False)[rows]
+        trunk = (reference[:, 5] + reference[:, 6]) / 2 - (reference[:, 9] + reference[:, 10]) / 2
+        vertical = np.nanmean(trunk, axis=0)
+        vertical /= np.linalg.norm(vertical)
+        first = np.cross(vertical, cameras["face"]["R"][2])  # horizontal axis normal to the frontal camera's optical axis
+        first /= np.linalg.norm(first)
+        basis = (first, np.cross(vertical, first))
+        total = len(load_frame_mapping(take)["seconds"])
+        series = {"reference": reference}
+        for view in ("face", "side"):
+            keypoints, _ = load_view_rows(output / f"inputs_{source}", take, view, total)
+            series[view] = keypoints[rows] @ cameras[view]["R"]  # camera-frame row vectors -> world directions
+        azimuth = {name: {"shoulders": _line_azimuth(points, joints["left-shoulder"], joints["right-shoulder"], vertical, basis), "hips": _line_azimuth(points, joints["left-hip"], joints["right-hip"], vertical, basis)} for name, points in series.items()}
+        entry: dict[str, Any] = {}
+        for name, lines in azimuth.items():
+            lines["trunk"] = lines["shoulders"] - lines["hips"]
+            entry[name] = {}
+            for line, values in lines.items():
+                ranges = [float(np.degrees(np.nanquantile(values[a:b], 0.95) - np.nanquantile(values[a:b], 0.05))) for a, b in bounds if np.isfinite(values[a:b]).mean() > 0.8]
+                entry[name][f"{line}_range_deg"] = float(np.mean(ranges)) if ranges else float("nan")
+                entry[name][f"{line}_cycles"] = len(ranges)
+                if name != "reference":
+                    target = azimuth["reference"][line] if line != "trunk" else azimuth["reference"]["shoulders"] - azimuth["reference"]["hips"]
+                    slopes = []
+                    for a, b in bounds:
+                        x, y = target[a:b], values[a:b]
+                        ok = np.isfinite(x) & np.isfinite(y)
+                        if ok.sum() > 30:
+                            x0, y0 = x[ok] - x[ok].mean(), y[ok] - y[ok].mean()
+                            slopes.append(float((x0 @ y0) / (x0 @ x0)))
+                    entry[name][f"{line}_slope"] = float(np.mean(slopes)) if slopes else float("nan")
+        result["takes"][take.subject_id] = entry
+    standard = [take.subject_id for take in takes if take.standard and take.subject_id in result["takes"]]
+    result["standard_mean"] = {name: {key: float(np.nanmean([result["takes"][s][name][key] for s in standard])) for key in result["takes"][standard[0]][name]} for name in ("reference", "face", "side")} if standard else {}
+    return _write(output / "results" / "exploratory_line_decomposition" / "summary.json", result)
