@@ -152,6 +152,12 @@ def run_loso(args: argparse.Namespace) -> int:
     return loso_main(args.rest, output=_resolve(args.output))
 
 
+def run_paper_tables(args: argparse.Namespace) -> int:
+    from .paper_tables import main as tables_main
+
+    return tables_main(paper=_resolve(args.paper), output=_resolve(args.output), transfer=_resolve(args.transfer))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m fusion benchmark-lab", description="Laboratory validation (2026-12-04 recording).")
     stages = parser.add_subparsers(dest="stage", required=True)
@@ -196,6 +202,11 @@ def build_parser() -> argparse.ArgumentParser:
     loso.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     loso.add_argument("rest", nargs=argparse.REMAINDER)
     loso.set_defaults(handler=run_loso)
+    tables = stages.add_parser("paper-tables", help="LaTeX tables of the laboratory results for the manuscript and the Supplementary Information (--paper DIR)")
+    tables.add_argument("--output", type=Path, default=Path("local/runs/lab_validation_loso"), help="analysis with the leave-one-participant-out models")
+    tables.add_argument("--transfer", type=Path, default=DEFAULT_OUTPUT, help="analysis with the private-fold weights (also holds the analyses without a model)")
+    tables.add_argument("--paper", type=Path, default=PROJECT_ROOT.parent / "paper", help="directory with scientific_report_initial/ and zh/")
+    tables.set_defaults(handler=run_paper_tables)
     return parser
 
 
