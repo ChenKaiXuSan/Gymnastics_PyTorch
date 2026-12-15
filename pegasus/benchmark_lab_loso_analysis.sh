@@ -22,6 +22,9 @@ LAB="$PY -m fusion benchmark-lab"
 EXT="$PY -m fusion external-published"
 SAME_SOURCE="data.options.reference_root=$BASE/comparators/reference_same_source/estimated"   # loso.SAME_SOURCE_OVERRIDE
 
+PART="${PART:-all}"   # pose | descriptors | all (the descriptors need only the label-free laboratory models)
+
+if [[ "$PART" != descriptors ]]; then
 # --- per-frame pose errors of every row of the main table (12 comparison joints)
 for sweep in lab_v1_1_equal_reliability_loso_seed0 lab_v1_1_equal_reliability_loso_matched_seed0 lab_v1_1_refsup_loso_seed0; do
   [ -d "local/runs/cycle_aware/$sweep" ] || continue
@@ -38,7 +41,9 @@ for method in mhformer mdvpose videopose3d-trained; do
 done
 $EXT model --dataset lab --run local/runs/cycle_aware/lab_v1_1_refsup_loso_seed0 --joints comparison12 --device cpu --override "$SAME_SOURCE"
 $LAB loso report
+fi
 
+if [[ "$PART" != pose ]]; then
 # --- descriptors: the pipeline of the transfer analysis with the laboratory models
 mkdir -p "$OUT/results"
 for name in inputs_field inputs_packaged cycles reference_gt; do
@@ -60,3 +65,4 @@ $LAB analysis $P bridge
 $LAB analysis $P length-sensitivity   # post hoc
 $LAB analysis $P bias-structure       # post hoc
 $LAB report $P --figure-dir docs/figures/lab_loso
+fi

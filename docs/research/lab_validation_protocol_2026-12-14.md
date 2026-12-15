@@ -445,3 +445,22 @@ Results: [`lab_validation_results_2026-12-15.md`](lab_validation_results_2026-12
       laboratory models.
     - Nothing is selected or tuned on the laboratory takes, and every row
       and analysis that is run is reported.
+
+### 2026-12-15, fifth entry: outcome against the recorded expectation
+
+22. **What was run and what came out.** All 13 training jobs of items 20
+    and 21 finished (11 of item 20, the two same-view control variants of
+    item 21); every row and analysis that was run is reported (results
+    document, findings 15 to 17). Against the expectation written in item
+    20: the label-free model stayed at the prior's error (22.1 against
+    22.0 mm; 21.9 mm with 600 epochs), as expected; CanonPose did not
+    improve when trained on the laboratory folds (45.8 against 44.5 mm with
+    the private-fold weights), contrary to the expectation. One job
+    (600 epochs, fold 5) was deleted while queued and submitted again
+    unchanged with a shorter time limit, to test whether the limit delayed
+    its start; it had not started, and nothing else differs. The 600-epoch
+    run exists only for our label-free model. The published methods keep
+    their released schedules, because their learning-rate schedules are tied
+    to the number of epochs; the paper's main table therefore uses the
+    unchanged 50-epoch recipe for our model and reports the 600-epoch run
+    as a sensitivity check that no comparison uses.
