@@ -464,3 +464,39 @@ Results: [`lab_validation_results_2026-12-15.md`](lab_validation_results_2026-12
     to the number of epochs; the paper's main table therefore uses the
     unchanged 50-epoch recipe for our model and reports the 600-epoch run
     as a sensitivity check that no comparison uses.
+
+### 2026-12-15, sixth entry: robustness analyses of the paper's Fig. 3 on the laboratory takes (fixed before running)
+
+23. **Why.** The author asked whether the results of Fig. 3 exist for the
+    laboratory recordings. They do not: items 20 and 21 covered the
+    clean-input rows only. Both analyses of Fig. 3 evaluate finished
+    models, so they are added without any training. Fixed before running:
+
+    * **Synthetic corruption (Fig. 3a-c).** `external-published corruption`
+      with the levels of the other datasets (0, 0.5, 1, 2) and the variants
+      `model` (full model) and `rule` (optical-axis prior alone), 12
+      comparison joints, the 10-camera reference, the five standard takes.
+      Three sets of weights: (a) the leave-one-participant-out models of
+      item 20 (the models of the paper's laboratory column; primary);
+      (b) their 600-epoch versions (sensitivity, because 450 updates may
+      leave the residual undertrained); (c) the five private fold models,
+      each predicting all five participants, errors averaged over the five
+      models (the transfer analysis of the frozen protocol).
+    * **Real estimator failures (Fig. 3d).** `external-published analysis
+      --what failures` with the models of (a) and the released thresholds
+      (limb segment more than 60 degrees off, worse view more than twice
+      the better one, view-disagreement percentiles).
+    * **Statistics.** As for every laboratory analysis: per-participant
+      values, the mean paired difference (prior alone minus full model;
+      positive = the residual helps) with its 95 % t interval, and the
+      number of participants with the lower model error. No significance
+      test (five participants). The Wilcoxon test that the failure analysis
+      prints is not reported for the laboratory.
+    * **Reporting.** Every level, variant and set of weights is reported,
+      whatever the outcome.
+    * **Expectation, written before running.** No difference on clean input
+      (known: 22.1 against 22.0 mm). Under corruption the residual should
+      help, as on the other datasets, but less with the 450-update models
+      of (a) than with (b) and (c); at level 2 the private data gave
+      3.6 mm, FreeMan 2.6 mm and Fit3D 1.6 mm.
+
