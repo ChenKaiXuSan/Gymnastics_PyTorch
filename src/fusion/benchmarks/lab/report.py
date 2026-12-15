@@ -249,6 +249,38 @@ def geometry_table(geometry: dict) -> str:
     return _table(["Quantity (deg, body frame)", f"Private, median [5th, 95th] (n = {geometry['private_persons']})", "Private range", *[label(s) for s in subjects]], rows)
 
 
+def input_check_table(check: dict) -> str:
+    rows = []
+    for subject, views in check.items():
+        for view, name in (("face", "View A"), ("side", "View B")):
+            e = views[view]
+            rows.append([label(subject), name, e["rows"], e["rows_without_input"], _f(e["median_px"], 1), _f(e["p95_px"], 1), _f(e["max_px"], 1), e["rows_over_100px"], f"{e['cycle_rows_over_100px']} / {e['cycle_rows']}", " / ".join(_f(e["arm_median_px_by_lag"][lag], 1) for lag in ("-2", "-1", "0", "1", "2")), e["best_lag"]])
+    return "Distance in the upright input image between the projected 10-camera reference and the SAM3D 2D keypoints (median over the 12 comparison joints, per row):\n\n" + _table(["Take", "View", "Rows", "Rows without input", "Median (px)", "P95 (px)", "Max (px)", "Rows over 100 px", "Of which in analysed cycles", "Arm joints at lag -2 / -1 / 0 / +1 / +2 rows (px)", "Best lag"], rows)
+
+
+def line_table(lines: dict) -> str:
+    names = {"reference": "10-camera reference", "face": "View A", "side": "View B"}
+    rows = []
+    for subject, entry in [*lines["takes"].items(), ("standard takes, mean", lines.get("standard_mean") or {})]:
+        for source, name in names.items():
+            if source not in entry:
+                continue
+            e = entry[source]
+            rows.append([label(subject) if subject in lines["takes"] else subject, name, *[_f(e[f"{line}_range_deg"], 1) for line in ("shoulders", "hips", "trunk")], *["n/a" if source == "reference" else _f(e[f"{line}_slope"], 2) for line in ("shoulders", "hips", "trunk")]])
+    return "Exploratory, not part of the protocol. Azimuth of the shoulder line, the hip line and their difference about the participant's long axis; range = Q95 - Q05 per cycle, slope = regression of the view's azimuth on the reference's (1 = same amplitude):\n\n" + _table(["Take", "Source", "Shoulder range (deg)", "Hip range (deg)", "Shoulder - hip range (deg)", "Shoulder slope", "Hip slope", "Shoulder - hip slope"], rows)
+
+
+def bias_structure_table(structure: dict) -> str:
+    names = dict(SOURCES)
+    labels = {"rom_deg": ("ROM (deg)", 2), "speed_p95_deg_s": ("Speed P95 (deg/s)", 1)}
+    rows = []
+    for metric, entry in structure["metrics"].items():
+        name, digits = labels[metric]
+        for source, e in entry.items():
+            rows.append([name, names[source], f"{_f(e['bias_mean_of_participants'], digits)} [{_f(e['bias_ci95_t'][0], digits)}, {_f(e['bias_ci95_t'][1], digits)}]", _f(e["between_slope"], 2), _f(e["between_pearson"], 2), _f(e["between_spearman"], 2), _f(e["within_slope"], 2), _f(e["within_pearson"], 2)])
+    return f"Post hoc, not part of the protocol; {len(structure['participants'])} participants, descriptive. Between participants: line of the participants' mean estimate on their mean reference (slope below 1 = differences between people are compressed). Within participants: cycle values after removing each participant's means.\n\n" + _table(["Descriptor", "Source", "Bias, mean of participants [95% CI, t]", "Between: slope", "Between: Pearson r", "Between: Spearman", "Within: slope", "Within: Pearson r"], rows)
+
+
 def render(output: Path) -> str:
     """Every table as one Markdown document."""
     results = Path(output) / "results"
@@ -277,7 +309,14 @@ def render(output: Path) -> str:
         variants["Packaged SAM3D inputs, standard takes"] = packaged["groups"].get("standard", {}).get("measurement", {}).get("native")
     if "nonstandard" in field["groups"]:
         variants["Field inputs, P02 take01 (non-standard)"] = field["groups"]["nonstandard"]["measurement"].get("native")
+    length = _load(results / "field_length_sensitivity" / "summary.json")
+    if length and length.get("native"):
+        dropped = ", ".join(f"{label(str(d['subject']))} cycle {d['cycle']} ({d['frames']} frames)" for d in length["dropped"])
+        variants[f"Post hoc: field inputs without cycles longer than {length['ratio']} x the take's median ({dropped})"] = length["native"]
     sections.append(("Sensitivity: input variant and non-standard take", variant_table(variants)))
+    check = _load(results / "input_check" / "summary.json")
+    if check:
+        sections.insert(1, ("Input check", input_check_table(check)))
     bridge = _load(results / "bridge" / "summary.json")
     if bridge:
         sections.append(("B. Same-source reference", bridge_tables(bridge, native)))
@@ -289,4 +328,10 @@ def render(output: Path) -> str:
     geometry = _load(results / "geometry" / "summary.json")
     if geometry:
         sections.append(("Camera geometry", geometry_table(geometry)))
+    structure = _load(results / "field_bias_structure" / "summary.json")
+    if structure:
+        sections.append(("Post hoc: structure of the errors across and within participants", bias_structure_table(structure)))
+    lines = _load(results / "exploratory_line_decomposition" / "summary.json")
+    if lines:
+        sections.append(("Exploratory: shoulder line and hip line", line_table(lines)))
     return "\n".join(f"### {title}\n\n{body}" for title, body in sections)

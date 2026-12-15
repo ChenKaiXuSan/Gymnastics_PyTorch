@@ -364,8 +364,10 @@ def run_input_check(output: Path, takes: Sequence[LabTake], *, source: str = "fi
     """Descriptive check of the SAM3D inputs: is the detected person the participant in every frame?
 
     The 10-camera reference is projected into each upright input image and
-    compared with the SAM3D 2D keypoints of the 12 comparison joints. Nothing
-    is excluded on this basis; the counts are reported.
+    compared with the SAM3D 2D keypoints of the 12 comparison joints. The
+    arm joints are also compared with the input shifted by up to two rows:
+    the smallest distance at lag 0 means the two are paired frame-exactly.
+    Nothing is excluded on this basis; the counts are reported.
     """
     from fusion.external.published.evaluate import COMPARISON_JOINTS
     from fusion.skeleton import MHR70_JOINT_NAMES
@@ -375,6 +377,10 @@ def run_input_check(output: Path, takes: Sequence[LabTake], *, source: str = "fi
     from .same_source import load_keypoints_2d, upright_camera
 
     joints = [MHR70_JOINT_NAMES.index(name) for name in COMPARISON_JOINTS]
+    arms = [index for index, name in zip(joints, COMPARISON_JOINTS) if "elbow" in name or "wrist" in name]
+    if len(arms) != 4:
+        raise ValueError(f"expected two elbows and two wrists among the comparison joints, found {len(arms)}")
+    LAGS = (-2, -1, 0, 1, 2)
     result: dict[str, Any] = {}
     for take in takes:
         reference = load_packaged_reference(take, drop_filled=False)
@@ -390,7 +396,15 @@ def run_input_check(output: Path, takes: Sequence[LabTake], *, source: str = "fi
                 if ok.sum() >= 6:
                     distance[row] = np.median(np.linalg.norm(gt_noise.project(points[ok], camera) - detected[row, joints][ok], axis=1))
             in_cycles = distance[rows]
+            # Frame pairing: the arm joints of the reference at row r against the input at row r + lag.
+            projected = np.stack([gt_noise.project(reference[row, arms], camera) for row in rows])
+            lag_scan = {}
+            for lag in LAGS:
+                shifted = np.clip(np.asarray(rows) + lag, 0, len(reference) - 1)
+                lag_scan[str(lag)] = float(np.nanmedian(np.linalg.norm(projected - detected[shifted][:, arms], axis=-1)))
             entry[view] = {
+                "arm_median_px_by_lag": lag_scan,
+                "best_lag": int(min(lag_scan, key=lag_scan.get)),
                 "rows": int(len(reference)),
                 "rows_without_input": int((~np.isfinite(detected[:, joints[0], 0])).sum()),
                 "median_px": float(np.nanmedian(distance)),
@@ -427,3 +441,56 @@ def run_length_sensitivity(output: Path, *, name: str = "field", ratio: float = 
     if len(long_cycles):
         summary["native"] = stats.summarize(kept, subjects=[s for s in standard_subjects() if s in set(kept["subject"])], protocol="native")
     return _write(output / "results" / f"{name}_length_sensitivity" / "summary.json", summary)
+
+
+def run_bias_structure(output: Path, *, name: str = "field") -> dict[str, Any]:
+    """Post hoc, not part of the protocol: how each source's errors are structured across and within participants.
+
+    On the fold-averaged native cycles of the standard takes, per source and
+    for ROM and speed:
+
+    - the participants' mean bias with its t interval (participants - 1
+      degrees of freedom);
+    - the least-squares line of the participants' mean estimate on their mean
+      reference (a slope below 1 means that differences between people are
+      compressed), with the Pearson and Spearman correlations;
+    - the pooled within-participant slope and correlation of the cycle values
+      after each participant's means are removed (does the estimate follow a
+      person's cycle-to-cycle changes).
+
+    Five participants: every number here is descriptive.
+    """
+    import pandas as pd
+    from scipy import stats as scipy_stats
+
+    from . import stats
+    from .takes import standard_subjects
+
+    table = pd.read_csv(output / "results" / name / "cycles.csv", dtype={"subject": str})
+    table = table[(table["protocol"] == "native") & table["subject"].isin(standard_subjects())]
+    averaged = stats.fold_average(table)
+    result: dict[str, Any] = {"participants": sorted(averaged["subject"].unique().tolist()), "metrics": {}}
+    for metric in ("rom_deg", "speed_p95_deg_s"):
+        entry: dict[str, Any] = {}
+        for source in ("face", "side", "rule", "model"):
+            cycles = averaged[averaged["variant"] == source]
+            person = cycles.groupby("subject")[[metric, f"{metric}_reference", f"{metric}_bias"]].mean()
+            bias = person[f"{metric}_bias"].to_numpy()
+            half = float(scipy_stats.t.ppf(0.975, len(bias) - 1) * bias.std(ddof=1) / np.sqrt(len(bias)))
+            slope, intercept = np.polyfit(person[f"{metric}_reference"], person[metric], 1)
+            x = (cycles[f"{metric}_reference"] - cycles.groupby("subject")[f"{metric}_reference"].transform("mean")).to_numpy()
+            y = (cycles[metric] - cycles.groupby("subject")[metric].transform("mean")).to_numpy()
+            entry[source] = {
+                "bias_mean_of_participants": float(bias.mean()),
+                "bias_ci95_t": [float(bias.mean() - half), float(bias.mean() + half)],
+                "between_slope": float(slope),
+                "between_intercept": float(intercept),
+                "between_pearson": float(np.corrcoef(person[f"{metric}_reference"], person[metric])[0, 1]),
+                "between_spearman": float(scipy_stats.spearmanr(person[f"{metric}_reference"], person[metric])[0]),
+                "within_slope": float((x @ y) / (x @ x)),
+                "within_pearson": float(np.corrcoef(x, y)[0, 1]),
+                "within_sd_of_reference": float(x.std(ddof=1)),
+                "participant_means": {subject: {"estimate": float(row[metric]), "reference": float(row[f"{metric}_reference"])} for subject, row in person.iterrows()},
+            }
+        result["metrics"][metric] = entry
+    return _write(output / "results" / f"{name}_bias_structure" / "summary.json", result)

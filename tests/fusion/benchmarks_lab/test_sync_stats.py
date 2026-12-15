@@ -121,3 +121,43 @@ def test_noise_rule_overrides_the_wording_below_the_split_half_difference():
     assert report.reported_wording(comparison, 0.5) == comparison["wording"]
     assert report.reported_wording(comparison, None) == comparison["wording"]
     assert report.reported_wording({**comparison, "other_minus_model_participant_mean": -0.8}, 1.0) == report.NOISE_WORDING
+
+
+def _cycle_table(tmp_path, lengths):
+    """Synthetic scored cycles: two folds, five standard participants, estimate = 0.6 * reference + 20."""
+    import pandas as pd
+
+    from fusion.benchmarks.lab.takes import standard_subjects
+
+    rng = np.random.default_rng(3)
+    rows = []
+    for index, subject in enumerate(standard_subjects()):
+        for cycle, frames in enumerate(lengths):
+            reference = 50.0 + 10.0 * index + rng.normal(0, 3)
+            for fold in ("fold_01", "fold_02"):
+                for variant in ("face", "side", "rule", "model"):
+                    value = 0.6 * reference + 20.0
+                    rows.append({"fold": fold, "subject": subject, "cycle": cycle, "frames": frames, "protocol": "native", "variant": variant, "valid_frames": frames,
+                                 **{f"{m}{suffix}": v for m in ("rom_deg", "speed_p95_deg_s", "log_jerk") for suffix, v in (("", value), ("_reference", reference), ("_bias", value - reference), ("_error", abs(value - reference)))}})
+    target = tmp_path / "results" / "field"
+    target.mkdir(parents=True)
+    pd.DataFrame(rows).to_csv(target / "cycles.csv", index=False)
+    return tmp_path
+
+
+def test_bias_structure_recovers_a_compressed_scale(tmp_path):
+    from fusion.benchmarks.lab import analyses
+
+    summary = analyses.run_bias_structure(_cycle_table(tmp_path, [140] * 6))
+    entry = summary["metrics"]["rom_deg"]["model"]
+    assert len(summary["participants"]) == 5
+    assert abs(entry["between_slope"] - 0.6) < 1e-6 and abs(entry["within_slope"] - 0.6) < 1e-6
+    assert entry["between_pearson"] > 0.999 and entry["bias_ci95_t"][0] < entry["bias_mean_of_participants"] < entry["bias_ci95_t"][1]
+
+
+def test_length_sensitivity_drops_only_the_long_cycle(tmp_path):
+    from fusion.benchmarks.lab import analyses
+
+    summary = analyses.run_length_sensitivity(_cycle_table(tmp_path, [140, 150, 145, 460, 150, 142]))
+    assert [(d["cycle"], d["frames"]) for d in summary["dropped"]] == [(3, 460)] * 5
+    assert summary["native"]["cycles"] == 25

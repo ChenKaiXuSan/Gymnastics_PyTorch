@@ -306,3 +306,29 @@ cycle boundaries only; no pose source enters it.
     noise"). The stored `summary.json` keeps the wording before the rule.
 13. **Fewer than five participants.** The wording rule is not evaluated for a
     group with fewer than five participants (the single non-standard take).
+
+### 2026-12-15, with the results
+
+Results: [`lab_validation_results_2026-12-15.md`](lab_validation_results_2026-12-15.md).
+
+14. **Input check (descriptive).** The 10-camera reference is projected into
+    each input image and compared with the SAM 3D Body keypoints, also at
+    lags of one and two rows. It was written before the inputs were complete;
+    the lag scan was added while the analysis ran. It uses no prediction and
+    excludes nothing.
+15. **Post hoc analyses, labelled as such in the tables.** The summary
+    without cycles longer than 1.5 times the take's median length was written
+    before the inputs were complete, after one merged cycle (P02, 461 frames)
+    had been seen on the scratch cycles. The structure of the errors across
+    and within participants was added after the primary results had been
+    read. The shoulder-line and hip-line comparison is exploratory (first
+    entry of this log).
+16. **Per-frame Procrustes error and the noise rule.** The rule of section 4
+    is applied to the three descriptors only. The reference's own joint
+    positions (8–23 mm between a per-frame re-triangulation and the packaged
+    reference) are reported next to the Procrustes errors instead.
+17. **Working tree.** The analysis ran on a tree that carried uncommitted
+    changes of an unrelated analysis (same-view controls: an optional
+    `single_source` setting of the data module, off by default). The check
+    that this code path reproduces the paper's private per-cycle descriptors
+    (2.2e-4) was repeated on that tree.

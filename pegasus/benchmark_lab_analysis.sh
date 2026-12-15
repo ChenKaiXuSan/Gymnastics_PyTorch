@@ -40,5 +40,6 @@ $LAB analysis geometry
 $LAB analysis input-check
 $LAB analysis line-decomposition   # exploratory, not part of the protocol
 $LAB analysis length-sensitivity   # post hoc
+$LAB analysis bias-structure       # post hoc
 wait "$sync_pid"
 $LAB report
