@@ -180,6 +180,8 @@ def summarise(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
             for r, d in zip(members, diffs):
                 by_subject[r["subject"]].append(d)
             subject_means = [statistics.fmean(v) for v in by_subject.values() if len(v) >= MIN_FRAMES]
+            # Per-subject values, so that a small sample can be reported without a test.
+            per_subject = {subject: {"frames": len(v), "diff_mm": statistics.fmean(v)} for subject, v in sorted(by_subject.items())}
             p = math.nan
             if len(subject_means) >= 5 and any(abs(v) > 0 for v in subject_means):
                 p = float(wilcoxon(subject_means).pvalue)
@@ -189,6 +191,7 @@ def summarise(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "diff_mm": statistics.fmean(diffs), "model_better_frames": sum(1 for d in diffs if d > 0),
                 "subjects": len(subject_means), "subjects_model_better": sum(1 for v in subject_means if v > 0),
                 "subject_mean_diff_mm": statistics.fmean(subject_means) if subject_means else math.nan, "wilcoxon_p": p,
+                "per_subject": per_subject,
             })
     return rows
 

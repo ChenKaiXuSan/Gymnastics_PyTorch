@@ -1,0 +1,16 @@
+{
+  "name": "fold_04",
+  "dataset": "lab",
+  "protocol": "transfer",
+  "seed": 0,
+  "note": "transfer analysis: the private fold model of the same name predicts all five laboratory participants; nothing is trained or validated on the laboratory takes",
+  "train": [],
+  "val": [],
+  "test": [
+    "9001",
+    "9002",
+    "9003",
+    "9004",
+    "9005"
+  ]
+}

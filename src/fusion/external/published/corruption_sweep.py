@@ -65,7 +65,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - thin C
     from .evaluate import COMPARISON_JOINTS
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dataset", required=True, choices=("gymnastics", "freeman", "fit3d"))
+    parser.add_argument("--dataset", required=True, choices=("gymnastics", "freeman", "fit3d", "lab"))
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--levels", default="0,0.5,1,2", help="comma/plus-separated corruption levels (1 = the released test-time corruption)")
     parser.add_argument("--variants", default="model,rule", help="comma/plus-separated: model, base, rule, face, side")

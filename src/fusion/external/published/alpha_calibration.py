@@ -164,7 +164,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - thin C
     from .evaluate import COMPARISON_JOINTS
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dataset", required=True, choices=("gymnastics", "freeman", "fit3d"))
+    parser.add_argument("--dataset", required=True, choices=("gymnastics", "freeman", "fit3d", "lab"))
     parser.add_argument("--joints", default="all", help="'all' (the 20 major joints) or 'comparison12'")
     parser.add_argument("--tables", default="", help="comma/plus-separated datasets whose dataset-wide alpha tables are transferred")
     parser.add_argument("--no-calibrate", action="store_true", help="only score the default / hard / transferred tables (private data)")
@@ -181,7 +181,10 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - thin C
         joint_alpha[np.ptp(np.array(table["curves"]["per_joint_mm"]), axis=0) == 0] = table["global_alpha"]
         tables[name] = joint_alpha
     results = run(args.dataset, joints=joints, tables=tables, folds_dir=args.folds_dir, extra=list(args.override or []), calibrate=not args.no_calibrate)
-    out = OUTPUT_ROOT / args.dataset / (f"calibration_{args.joints}.json" if not args.no_calibrate else f"transfer_{args.joints}.json")
+    from .evaluate import reference_tag
+
+    tag = reference_tag(list(args.override or []))  # "_samesource" when the laboratory takes are scored against their two-view reference
+    out = OUTPUT_ROOT / args.dataset / (f"calibration_{args.joints}{tag}.json" if not args.no_calibrate else f"transfer_{args.joints}{tag}.json")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(f"[alpha] {args.dataset} summary (fold mean ± sd, mm):")

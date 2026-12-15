@@ -50,3 +50,37 @@ def test_measurement_table_gains_the_laboratory_block(tmp_path):
     source.write_text("\\caption{changed}\n\\bottomrule\n", encoding="utf-8")
     with pytest.raises(ValueError):
         paper_tables.measurement_table(source, native, zh=False)
+
+
+def test_robustness_tables_have_signed_differences_and_translated_strata():
+    difference = {"estimate": 1.5, "ci95": [-0.25, 3.25], "participants": 5, "participants_positive": 4, "values": {}}
+    result = {
+        "sweeps": {"loso": {"label": "Leave-one-participant-out", "rows": [
+            {"level": 0.0, "model": {"mean_mm": 22.14, "sd_mm": 2.64}, "rule": {"mean_mm": 22.03, "sd_mm": 2.59}, "difference_rule_minus_model": {**difference, "estimate": -0.11}},
+            {"level": 2.0, "model": {"mean_mm": 30.0, "sd_mm": 3.0}, "rule": {"mean_mm": 31.5, "sd_mm": 3.1}, "difference_rule_minus_model": difference}]}},
+        "failures": {"loso": {"label": "Leave-one-participant-out", "rows": [
+            {"row": "All frames", "frames": 100, "frame_share": 1.0, "diff_mm": -0.1, "participants": difference},
+            {"row": "Both views: limb > 60 deg off", "frames": 0, "frame_share": 0.0}]}},
+    }
+    sweep, failures = paper_tables.robustness_tables(result, zh=False)
+    assert "Leave-one-participant-out & 0 & 22.1 $\\pm$ 2.6 & 22.0 $\\pm$ 2.6 & $-$0.11 [$-$0.25, +3.25] & 4/5\\\\" in sweep
+    assert " & 2 & 30.0 $\\pm$ 3.0 & 31.5 $\\pm$ 3.1 & +1.50 [$-$0.25, +3.25] & 4/5\\\\" in sweep  # the repeated weights label is left out
+    assert "Leave-one-participant-out & All frames & 100.0\\% & $-$0.10 & 5 & +1.50 [$-$0.25, +3.25] & 4/5\\\\" in failures
+    assert " & Both views: limb $>$ 60$^\\circ$ off & 0.0\\% & no such frames & 0 & n/a & n/a\\\\" in failures
+    chinese_sweep, chinese_failures = paper_tables.robustness_tables(result, zh=True)
+    assert "留一参与者 & 0 & 22.1" in chinese_sweep and "受损等级" in chinese_sweep
+    assert " & 两个视角：肢段偏离超过 60$^\\circ$ & 0.0\\% & 无此类帧 & 0 & -- & --" in chinese_failures
+
+
+def test_alpha_curves_report_the_lowest_point_and_the_change_from_the_plain_average(tmp_path):
+    import json
+
+    for name, errors in (("calibration_comparison12.json", [27.0, 22.0, 23.0]), ("calibration_comparison12_samesource.json", [24.0, 15.0, 14.0])):
+        (tmp_path / name).write_text(json.dumps({"dataset_table": {"curves": {"alphas": [0.0, 0.8, 0.98], "global_mm": errors}}}))
+    curves = paper_tables.alpha_curves(tmp_path)
+    assert curves["10-camera reference"]["best_alpha"] == 0.8 and curves["Same-source reference"]["best_alpha"] == 0.98
+    assert curves["Same-source reference"]["change_percent"]["0.8"] == pytest.approx(-37.5)
+    text = paper_tables.alpha_table(curves, zh=False)
+    assert "Scored against & 0 & 0.8 & 0.98 & Lowest at\\\\" in text and "10-camera reference & 27.0 & 22.0 & 23.0 & 0.8\\\\" in text
+    assert "同源参考 & 24.0 & 15.0 & 14.0 & 0.98" in paper_tables.alpha_table(curves, zh=True)
+    assert paper_tables.alpha_curves(tmp_path / "missing") is None

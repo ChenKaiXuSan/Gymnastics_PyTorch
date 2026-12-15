@@ -67,8 +67,14 @@ ZH = {
     "Laboratory (5)": "实验室 (5)", "Rotation error (deg)": "旋转误差（度）", "View angle, estimated (deg)": "视角夹角，估计（度）", "Baseline, estimated (m)": "基线，估计 (m)",
     "Held-out reprojection (px)": "留出重投影 (px)", "Median (px)": "中位数 (px)", "P95 (px)": "P95 (px)", "Rows": "帧数", "Best lag": "最佳滞后",
     "Analysed": "分析周期", "Length (frames)": "长度（帧）", "Eligible": "合格", "to": "至",
+    "Weights": "权重", "Level": "受损等级", "Prior minus model [95% CI]": "先验减模型 [95% CI]", "Leave-one-participant-out": "留一参与者",
+    "Leave-one-participant-out, 600 epochs": "留一参与者，600 轮", "Frames": "帧的类别", "Share of frames": "帧占比", "Frame mean of prior minus model": "先验减模型，逐帧均值",
+    "Participants": "参与者数", "Participant mean [95% CI]": "参与者均值 [95% CI]", "All frames": "全部帧", "View disagreement, top 1%": "两视角分歧最大的 1%",
+    "One view: limb $>$ 60$^\\circ$ off": "一个视角：肢段偏离超过 60$^\\circ$", "Worse view $>$ 2$\\times$ better": "较差视角的误差超过较好视角的 2 倍",
+    "Both views: limb $>$ 60$^\\circ$ off": "两个视角：肢段偏离超过 60$^\\circ$", "no such frames": "无此类帧", "n/a": "--", "Lowest at": "最低点",
 }
-SOURCE_LABELS = {"Prior": "Prior alone", "Kalman-RTS fusion": "Kalman--RTS fusion", "ROM (deg)": "ROM ($^\\circ$)", "Speed P95 (deg/s)": "Speed P95 ($^\\circ$/s)"}
+SOURCE_LABELS = {"One view: limb > 60 deg off": "One view: limb $>$ 60$^\\circ$ off", "Worse view > 2x better": "Worse view $>$ 2$\\times$ better", "Both views: limb > 60 deg off": "Both views: limb $>$ 60$^\\circ$ off",
+                 "Prior": "Prior alone", "Kalman-RTS fusion": "Kalman--RTS fusion", "ROM (deg)": "ROM ($^\\circ$)", "Speed P95 (deg/s)": "Speed P95 ($^\\circ$/s)"}
 POSE_ROWS = ("view_a", "view_b", "same_aa_frozen", "same_bb_frozen", "same_aa_retrained", "same_bb_retrained", "avg_body_current", "kalman_rts_body_fusion", "jitter_weighted_body_average", "canonpose", "metapose_s1", "prior", "model", "model_matched", "mdvpose", "mhformer", "videopose3d_trained", "model_refsup")
 #: Blocks of the main table within which the lowest error is set in bold.
 BLOCKS = (("view_a", "view_b", "same_aa_frozen", "same_bb_frozen", "same_aa_retrained", "same_bb_retrained", "avg_body_current", "kalman_rts_body_fusion", "jitter_weighted_body_average", "canonpose", "metapose_s1", "prior", "model"), ("mdvpose", "mhformer", "videopose3d_trained", "model_refsup"))
@@ -277,6 +283,62 @@ def sensitivity_table(root: Path, native: dict, zh: bool) -> str:
     return tabular(header, rows, zh=zh, rules=_group_rules(rows), repeat_first=False)
 
 
+def _signed_interval(difference: dict | None) -> str:
+    if not difference:
+        return "n/a"
+    if "ci95" not in difference:
+        return f"{difference['estimate']:+.2f}"
+    return f"{difference['estimate']:+.2f} [{difference['ci95'][0]:+.2f}, {difference['ci95'][1]:+.2f}]"
+
+
+def robustness_tables(result: dict, zh: bool) -> tuple[str, str]:
+    """Corruption sweep and real-failure strata of the laboratory takes (``robustness.collect``)."""
+    rows = []
+    for block in result["sweeps"].values():
+        for row in block["rows"]:
+            difference = row["difference_rule_minus_model"]
+            rows.append([block["label"], f"{row['level']:g}", f"{row['model']['mean_mm']:.1f} ± {row['model']['sd_mm']:.1f}", f"{row['rule']['mean_mm']:.1f} ± {row['rule']['sd_mm']:.1f}",
+                         _signed_interval(difference), f"{difference['participants_positive']}/{difference['participants']}"])
+    sweep = tabular(["Weights", "Level", "Full model", "Prior alone", "Prior minus model [95% CI]", "Model lower"], rows, zh=zh, align="llrrrr", rules=_group_rules(rows), repeat_first=False)
+    rows = []
+    for block in result.get("failures", {}).values():
+        for row in block["rows"]:
+            people = row.get("participants")
+            if not row["frames"]:
+                rows.append([block["label"], row["row"], "0.0%", "no such frames", "0", "n/a", "n/a"])
+            else:
+                rows.append([block["label"], row["row"], f"{100 * row['frame_share']:.1f}%", f"{row['diff_mm']:+.2f}", str(people["participants"]) if people else "0", _signed_interval(people),
+                             f"{people['participants_positive']}/{people['participants']}" if people else "n/a"])
+    failures = tabular(["Weights", "Frames", "Share of frames", "Frame mean of prior minus model", "Participants", "Participant mean [95% CI]", "Model lower"], rows, zh=zh, align="llrrrrr",
+                       rules=_group_rules(rows), repeat_first=False)
+    return sweep, failures
+
+
+ALPHA_ROOT = PROJECT_ROOT / "local" / "runs" / "external_published" / "alpha" / "lab"
+
+
+def alpha_curves(root: Path = ALPHA_ROOT) -> dict[str, Any] | None:
+    """Error of the optical-axis prior over its discount, against both references of the laboratory takes."""
+    files = {"10-camera reference": root / "calibration_comparison12.json", "Same-source reference": root / "calibration_comparison12_samesource.json"}
+    if not all(path.exists() for path in files.values()):
+        return None
+    curves: dict[str, Any] = {}
+    for label, path in files.items():
+        curve = json.loads(path.read_text(encoding="utf-8"))["dataset_table"]["curves"]
+        alphas, errors = [float(a) for a in curve["alphas"]], [float(e) for e in curve["global_mm"]]
+        at = {a: e for a, e in zip(alphas, errors)}
+        curves[label] = {"alphas": alphas, "error_mm": errors, "best_alpha": alphas[errors.index(min(errors))],
+                         "change_percent": {f"{a:g}": 100.0 * (at[a] - at[0.0]) / at[0.0] for a in alphas}}
+    return curves
+
+
+def alpha_table(curves: dict[str, Any], zh: bool) -> str:
+    first = next(iter(curves.values()))
+    header = ["Scored against", *[f"{a:g}" for a in first["alphas"]], "Lowest at"]
+    rows = [[label, *[f"{e:.1f}" for e in curve["error_mm"]], f"{curve['best_alpha']:g}"] for label, curve in curves.items()]
+    return tabular(header, rows, zh=zh, align="l" + "r" * (len(header) - 1))
+
+
 def numbers(loso: dict[str, Any], native: dict, transfer: dict | None) -> dict[str, Any]:
     """Numbers quoted in the text, each with the file it comes from."""
     from .loso import paired
@@ -306,6 +368,8 @@ def write_tables(paper: Path, output: Path, transfer_root: Path) -> dict[str, An
     bridge = report._load(output / "results" / "bridge" / "summary.json")
     geometry = report._load(transfer_root / "results" / "geometry" / "summary.json")
     estimation, sensitivity = report._load(transfer_root / "results" / "sync_estimation" / "summary.json"), report._load(output / "results" / "sync_sensitivity" / "summary.json")
+    robustness = report._load(transfer_root / "results" / "robustness" / "summary.json")
+    alpha = alpha_curves()
     cells = main_cells(loso)
     missing = [key for key in POSE_ROWS if key not in cells]
     if missing:
@@ -329,11 +393,19 @@ def write_tables(paper: Path, output: Path, transfer_root: Path) -> dict[str, An
             files["lab_sync_estimation.tex"], files["lab_sync_sensitivity.tex"] = sync_tables(estimation, sensitivity, zh)
         if geometry:
             files["lab_geometry.tex"] = geometry_table(geometry, zh)
+        if robustness and robustness.get("sweeps"):
+            files["lab_robustness_sweep.tex"], files["lab_robustness_failures.tex"] = robustness_tables(robustness, zh)
+        if alpha:
+            files["lab_alpha.tex"] = alpha_table(alpha, zh)
         for name, text in files.items():
             (folder / name).write_text(text, encoding="utf-8")
         print(f"[lab/paper-tables] {len(files)} tables -> {folder}", flush=True)
     facts = numbers(loso, native, transfer)
     facts["main_table_cells"] = cells
+    if robustness:
+        facts["robustness"] = robustness
+    if alpha:
+        facts["alpha_curves"] = alpha
     facts["sources"] = {"pose": str((transfer_root / "results" / "loso" / "summary.json").relative_to(PROJECT_ROOT)), "descriptors": str((output / "results" / "field" / "summary.json").relative_to(PROJECT_ROOT))}
     target = paper / "scientific_report_initial" / "tables" / "lab_numbers.json"
     target.write_text(json.dumps(facts, indent=2, default=float) + "\n", encoding="utf-8")

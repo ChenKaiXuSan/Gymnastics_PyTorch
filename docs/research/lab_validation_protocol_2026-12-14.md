@@ -553,3 +553,42 @@ Results: [`lab_validation_results_2026-12-15.md`](lab_validation_results_2026-12
       participants). With (b) and (c) they move towards the residual
       helping, as at level 0 of the sweep (+0.11 and +0.08 mm), but a
       clear gain on real failures is not expected.
+
+### 2026-12-15, ninth entry: outcome of items 23 to 25 against the recorded expectations
+
+26. **What was run and what came out.** All evaluations of items 23 to 25
+    finished (corruption sweep and failure analysis with three sets of
+    weights, two discount curves); every level, row and set of weights is
+    reported (results document, findings 18 to 20; manuscript Figs. 2a, 3d
+    and 3e and Supplementary Tables S27 to S29). Nothing was trained.
+
+    * Item 23, corruption: as expected. No difference on clean input
+      (-0.11, +0.11 and +0.08 mm for the three sets of weights); under
+      corruption the residual helps, by 0.6 mm at level 2 with the
+      450-update models and by 4.1 and 2.9 mm with the 600-epoch and the
+      private-fold weights.
+    * Items 23 and 25, real failures: the expectation of item 25 held for
+      the participant means (all within 0.5 mm; the largest is +0.43 mm,
+      600 epochs, one view with a limb off) but one frame mean is larger
+      (+0.65 mm, same row). The 600-epoch weights moved towards the
+      residual helping, the private-fold weights did not (+0.03 and
+      -0.04 mm). No interval excludes zero, so the laboratory takes do not
+      reproduce the small gain on real failures of FreeMan and Fit3D.
+      This is reported as such.
+    * Item 24, discount curve: the interior minimum against the 10-camera
+      reference held (alpha 0.8-0.85), and the fall to alpha 0.8 is about
+      twice as large against the same-source reference (38.7 against
+      18.6 %). The same-source curve does not keep falling up to the
+      largest alpha, as had been expected: its minimum is at 0.9 and it
+      rises by 0.2 mm to 0.98.
+    * Checks: the clean level of the sweep reproduces the reported errors
+      (22.14 and 22.03 mm; 21.93 mm with 600 epochs). The outputs of the
+      private data under `local/runs/external_published` were not
+      overwritten (the private run is addressed through a symbolic link
+      with its own name; checksum of its `failures.json` unchanged).
+    * For the private-fold weights every frame is predicted by five
+      models; frame counts and the ten-frame rule for participants refer
+      to distinct frames (`MODELS_PER_FRAME` in
+      `fusion.benchmarks.lab.robustness`).
+    * Not run: the component ablation of the paper's Table 3 on the
+      laboratory takes (item 24), left to the author's decision.

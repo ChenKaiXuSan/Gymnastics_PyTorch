@@ -202,7 +202,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - thin C
     from .evaluate import COMPARISON_JOINTS
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dataset", required=True, choices=("gymnastics", "freeman", "fit3d"))
+    parser.add_argument("--dataset", required=True, choices=("gymnastics", "freeman", "fit3d", "lab"))
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--what", default="strata,measurement", help="comma/plus-separated: strata, measurement, failures, native-measurement")
     parser.add_argument("--output-dir", type=Path, default=None)
