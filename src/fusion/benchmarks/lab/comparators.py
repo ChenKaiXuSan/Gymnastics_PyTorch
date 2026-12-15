@@ -89,7 +89,14 @@ class LabViewSource:
         return self.view(trial.person_id, "face"), self.view(trial.person_id, "side")
 
     def rotations(self, trial):
-        raise ValueError("the laboratory inputs are evaluated without calibration")
+        """World-to-camera rotations of the two upright input views (calibration of the package).
+
+        Only the supervised methods use them, to express the reference in the
+        camera frame of their training targets; no evaluation does.
+        """
+        from .same_source import upright_camera
+
+        return tuple(np.asarray(upright_camera(view, self.root)["R"], dtype=np.float64) for view in ("face", "side"))
 
 
 def _accumulate(per_subject: dict[str, list[float]], batch, pose, usable) -> None:

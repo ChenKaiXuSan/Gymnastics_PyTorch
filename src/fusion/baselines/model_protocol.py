@@ -180,7 +180,7 @@ def evaluate_methods(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m fusion deterministic-protocol", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dataset", required=True, choices=("gymnastics", "freeman", "fit3d"))
+    parser.add_argument("--dataset", required=True, choices=("gymnastics", "freeman", "fit3d", "lab"))
     parser.add_argument("--methods", nargs="*", default=list(VIEW_ROWS + PROTOCOL_METHODS), help="default: the single views and every leakage-free deterministic method")
     parser.add_argument("--folds-dir", type=Path, default=None, help="fold directory (default: the dataset's own)")
     parser.add_argument("--joints", default="all", help="'all' or 'comparison12' (the joint set of the external-baseline table)")

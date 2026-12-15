@@ -361,3 +361,54 @@ Results: [`lab_validation_results_2026-12-15.md`](lab_validation_results_2026-12
     whether the order of the methods on the private recordings, whose
     reference is built in that way, is also seen with an independent
     reference.
+
+### 2026-12-15, third entry: leave-one-participant-out training (written before any of it was run)
+
+20. **Retraining on the laboratory takes (post hoc).** Everything above
+    scores models that were trained on the private recordings (transfer).
+    The other columns of the paper's main table are within-dataset results:
+    each method is trained on the training participants of a fold and tested
+    on held-out participants. The laboratory takes are therefore also
+    analysed as a dataset of their own (`data=lab`). Fixed before running:
+
+    - **Folds.** The five standard takes; five folds; test = one participant,
+      validation = the next one (P01 → P02 → … → P05 → P01), training = the
+      other three. These are the 3:1:1 proportions of the private folds
+      (81 / 28 / 28). P02 take01 is not used.
+    - **Recipes.** Unchanged from the other datasets, nothing tuned on the
+      laboratory takes. Full model: the saved configuration of the private
+      fold runs (50 epochs, seed 0), only the data block changed; weights of
+      the last epoch, as the sweeps report. Reference-supervised variant:
+      the three settings in which the paper's reference-supervised runs
+      differ (reliability head on, reference as the training target).
+      CanonPose: released recipe, canonical average. MHFormer, MDVPose,
+      VideoPose3D: released recipes as on FreeMan and Fit3D, trained on the
+      10-camera reference of the training participants in each input
+      camera's frame (calibrated rotations; no evaluation uses the
+      calibration), Procrustes average of the two views, selection on the
+      validation participant where the recipe selects.
+    - **Rows without training** (the two views, the classical rules, the
+      prior, MetaPose stage 1) are the same numbers as in item 18 by
+      construction. The registered dataset reproduces them per participant
+      (largest difference 4e-6 mm for the views and the classical rules).
+    - **Sensitivity.** Three participants give 9 batches per epoch against
+      108 in a private fold run, so the same recipe makes about a twelfth of
+      the updates. The label-free model is also trained for 600 epochs
+      (about 5,400 updates, as a private fold run). This run is reported as
+      a sensitivity of our own model and is not the row compared with the
+      other methods.
+    - **Reported.** Every row that is run: mean and SD over the five folds,
+      each participant, and the paired difference to the full model with its
+      t interval, next to the transfer result of the same participant. The
+      noise rule of section 4 is not applied (item 16).
+    - **Not rerun.** The same-view controls (they need the uncommitted work
+      of item 17).
+
+    Known when this was written: findings 1–14 of the results document, and
+    that the training inputs of the supervised methods are consistent (the
+    camera-frame targets correlate with the 2D inputs at 0.98–1.00 in both
+    image axes). Expected: the label-free model stays at the error of the
+    prior, as it does on every dataset of the paper, so retraining should
+    not separate it from the jitter-weighted rule; CanonPose should improve
+    on its transfer result. Limits known in advance: three training
+    participants and about 6,000 frames per view for every trained method.

@@ -1,0 +1,15 @@
+# Laboratory takes (lab_20261204_torso_rotation): the two field-style cameras of
+# five participants with a 10-camera markerless reference (fusion.data.lab).
+defaults:
+  - _common
+name: lab
+# Five short takes: nothing worth caching.
+cache_dir: null
+options:
+  # Outputs of `python -m fusion benchmark-lab` (inputs_field, cycles, reference_gt).
+  run_root: local/runs/lab_validation
+  split_cycle_root: local/runs/lab_validation/cycles
+  # Persons when data.fold_json is unset: every participant of a fold file.
+  fold_json: src/configs/fusion/folds/lab/fold_01.json
+  persons: null
+  require_cycle_mids: true

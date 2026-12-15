@@ -28,6 +28,7 @@ FOLD_DIRS = {
     "gymnastics": "src/configs/fusion/folds/gymnastics",
     "freeman": "src/configs/fusion/folds/freeman_all40",
     "fit3d": "src/configs/fusion/folds/fit3d",
+    "lab": "src/configs/fusion/folds/lab",
 }
 
 

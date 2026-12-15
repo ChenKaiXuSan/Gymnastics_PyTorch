@@ -125,6 +125,11 @@ def view_source(dataset: str, **options) -> ViewSource:
         return FreeManViewSource(Path(options.get("benchmark_root", PROJECT_ROOT / "local/runs/freeman_benchmark_cluster")))
     if dataset == "fit3d":
         return Fit3DViewSource(**options)
+    if dataset == "lab":
+        from fusion.benchmarks.lab.comparators import LabViewSource
+
+        root = Path(options.get("run_root", PROJECT_ROOT / "local/runs/lab_validation"))
+        return LabViewSource(root / "inputs_field", cache_dir=root / "comparators" / "keypoints2d")
     raise ValueError(f"no published-method view source for dataset {dataset!r}")
 
 

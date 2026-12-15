@@ -87,6 +87,7 @@ class RecordingTransform:
     def __init__(self, source: ViewSource) -> None:
         self.source = source
         self.views: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        self.first_frame: dict[tuple[str, str], int] = {}
 
     def __call__(self, trial: PosePairTrial) -> PosePairTrial:
         view_a, view_b = self.source.views(trial)
@@ -98,7 +99,19 @@ class RecordingTransform:
             h2d, h2d_valid = coco17_to_h36m17(coco, coco_valid)
             entries.append({"view": name, "pose2d": normalize_screen_coordinates(fill_missing_joints(h2d, h2d_valid), view.width, view.height), "valid2d": h2d_valid, "rotation": np.asarray(rotation, dtype=np.float64), "size": (view.width, view.height)})
         self.views[(trial.person_id, trial.trial_id)] = entries
+        self.first_frame[(trial.person_id, trial.trial_id)] = int(trial.face_map[0])
         return trial
+
+    def joined(self, person: str) -> list[dict[str, Any]] | None:
+        """The person's trials joined in time order: datasets whose sample is a run of consecutive cycle trials."""
+        keys = sorted((key for key in self.views if key[0] == person), key=lambda key: self.first_frame[key])
+        if not keys:
+            return None
+        joined = []
+        for position in range(len(self.views[keys[0]])):
+            parts = [self.views[key][position] for key in keys]
+            joined.append({**parts[0], "pose2d": np.concatenate([part["pose2d"] for part in parts]), "valid2d": np.concatenate([part["valid2d"] for part in parts])})
+        return joined
 
 
 def prepare_dataset(dataset: str, source: ViewSource, *, output_dir: Path, extra_overrides: Sequence[str] = ()) -> Path:
@@ -118,12 +131,15 @@ def prepare_dataset(dataset: str, source: ViewSource, *, output_dir: Path, extra
     start = 0
     for sample in samples:
         key = (str(sample.subject_id), str(sample.sequence_id))
-        if key not in recorder.views:
+        views = recorder.views.get(key) or recorder.joined(key[0])
+        if views is None:
             raise KeyError(f"no 2D views recorded for {key}")
         if sample.reference is None:
             continue
         world, world_valid = named_to_h36m17(sample.reference, sample.reference_valid, names)
-        for entry in recorder.views[key]:
+        for entry in views:
+            if entry["pose2d"].shape[0] != world.shape[0]:
+                raise ValueError(f"{key}: {entry['pose2d'].shape[0]} recorded 2D frames for {world.shape[0]} reference frames")
             camera = np.einsum("ij,tkj->tki", entry["rotation"], world.astype(np.float64)).astype(np.float32)
             valid3d = world_valid & world_valid[:, :1]  # root-relative targets need the pelvis
             camera = np.where(valid3d[..., None], camera - camera[:, :1], 0.0).astype(np.float32)

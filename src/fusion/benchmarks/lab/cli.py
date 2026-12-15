@@ -141,6 +141,12 @@ def run_analysis(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_loso(args: argparse.Namespace) -> int:
+    from .loso import main as loso_main
+
+    return loso_main(args.rest, output=_resolve(args.output))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m fusion benchmark-lab", description="Laboratory validation (2026-12-04 recording).")
     stages = parser.add_subparsers(dest="stage", required=True)
@@ -179,6 +185,10 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(report)
     report.add_argument("--figure-dir", type=Path, default=Path("docs/figures"), help="where the figures go")
     report.set_defaults(handler=run_report)
+    loso = stages.add_parser("loso", help="leave-one-participant-out training on the laboratory takes (post hoc): train --variant --fold | report")
+    loso.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    loso.add_argument("rest", nargs=argparse.REMAINDER)
+    loso.set_defaults(handler=run_loso)
     return parser
 
 
