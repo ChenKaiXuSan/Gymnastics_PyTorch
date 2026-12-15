@@ -500,3 +500,31 @@ Results: [`lab_validation_results_2026-12-15.md`](lab_validation_results_2026-12
       of (a) than with (b) and (c); at level 2 the private data gave
       3.6 mm, FreeMan 2.6 mm and Fit3D 1.6 mm.
 
+### 2026-12-15, seventh entry: the discount curve of the paper's Fig. 2a on the laboratory takes (fixed before running)
+
+24. **Why.** After item 23 the author noted that the later analyses of the
+    paper carry no laboratory data. The curve of Fig. 2a (error of the
+    optical-axis prior as a function of its discount alpha) needs no model
+    and no training, and the laboratory takes are the only recordings with
+    both kinds of reference, so the two curves can be compared on the same
+    predictions. Fixed before running:
+
+    * `external-published alpha --dataset lab --joints comparison12` with
+      the released grid of alpha (0 to 0.98), once against the 10-camera
+      reference and once against the same-source reference of item 21
+      (`reference_same_source/estimated`), five standard takes, all
+      participants pooled as in the other datasets.
+    * Reported: the two curves, the alpha with the lowest error on each,
+      and the change from the plain average (alpha 0) to alpha 0.8 and to
+      the largest alpha. The released value alpha = 0.8 is not changed by
+      anything found here.
+    * **Expectation, written before running.** Against the 10-camera
+      reference the curve has an interior minimum near 0.8-0.9, as on
+      FreeMan and Fit3D. Against the same-source reference it keeps
+      falling up to the largest alpha, as on the private data, and its
+      fall to alpha 0.8 is about twice as large.
+    * Not added: the component ablation of the paper's Table 3. It needs
+      30 more training runs (six ablated models on five folds), and its
+      effects on the other datasets are 0.0-0.7 mm, which five
+      participants cannot resolve. It is left to the author's decision.
+
