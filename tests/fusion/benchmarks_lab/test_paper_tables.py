@@ -19,6 +19,9 @@ def test_markdown_tables_become_booktabs_tabulars():
     assert lines.count("\\midrule") == 2 and "Log jerk & View A & 95\\%\\\\" in lines
     chinese = paper_tables.tabular(header, rows, zh=True)
     assert "描述指标 & 姿态来源 & 偏差\\\\" in chinese and "完整模型 & 5.27 至 26.66" in chinese
+    # A label that is first rewritten for the paper must still be translated.
+    method = paper_tables.tabular(["Method", "Mean"], [["Kalman-RTS fusion", "26.8"]], zh=True)
+    assert "Kalman--RTS 融合 & 26.8" in method and "fusion" not in method
 
 
 def test_main_table_cells_and_same_view_rows(tmp_path):

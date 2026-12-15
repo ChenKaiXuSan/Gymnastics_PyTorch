@@ -39,7 +39,7 @@ ZH = {
     "Method": "方法", "3D targets": "3D 目标", "yes": "是", "no": "否", "Mean": "均值", "Take": "录像", "View": "视角",
     "Single view A": "单视角 A", "Single view B": "单视角 B", "Ours (A+A, frozen)": "本文模型（A+A，冻结）", "Ours (B+B, frozen)": "本文模型（B+B，冻结）",
     "Ours (A+A, retrained)": "本文模型（A+A，重训）", "Ours (B+B, retrained)": "本文模型（B+B，重训）", "Body-frame average": "身体坐标系平均",
-    "Kalman-RTS fusion": "Kalman--RTS 融合", "Jitter-weighted fusion": "抖动加权融合", "MetaPose (stage 1)": "MetaPose（阶段 1）",
+    "Kalman-RTS fusion": "Kalman--RTS 融合", "Kalman--RTS fusion": "Kalman--RTS 融合", "Jitter-weighted fusion": "抖动加权融合", "MetaPose (stage 1)": "MetaPose（阶段 1）",
     "Optical-axis prior alone": "仅光轴先验", "Ours (A+B)": "本文模型（A+B）", "Ours (A+B), 600 epochs": "本文模型（A+B），600 轮", "Ours, reference-supervised": "本文模型，参考监督",
     "Ours minus method [95% CI]": "本文模型减该方法 [95% CI]", "Ours lower": "本文模型更低", "Private-fold weights": "私有折权重", "Same-source reference": "同源参考",
     "Descriptor": "描述指标", "Source": "姿态来源", "Pose source": "姿态来源", "View A": "视角 A", "View B": "视角 B", "Prior alone": "仅先验", "Full model": "完整模型",
