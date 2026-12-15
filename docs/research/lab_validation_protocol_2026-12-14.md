@@ -528,3 +528,28 @@ Results: [`lab_validation_results_2026-12-15.md`](lab_validation_results_2026-12
       effects on the other datasets are 0.0-0.7 mm, which five
       participants cannot resolve. It is left to the author's decision.
 
+
+### 2026-12-15, eighth entry: real-failure analysis with the other two sets of weights (fixed before running)
+
+25. **Why.** Item 23 ran the failure analysis of Fig. 3d with the
+    leave-one-participant-out models only, while the corruption sweep used
+    three sets of weights. The paper reports the leave-one-participant-out
+    and the transfer results side by side, and the sweep showed that the
+    450-update residual does little; without the other weights the failure
+    rows cannot tell an undertrained residual from a residual that has
+    nothing to recover. Fixed before running:
+
+    * `external-published analysis --what failures` on the same 4,224
+      uncorrupted frames with (b) the 600-epoch leave-one-participant-out
+      models and (c) the five private fold models (each predicts all five
+      participants; the frames of the five models are pooled, so every
+      frame counts five times and the frame shares are unchanged).
+    * The strata are defined from the two input views and the reference
+      only, so they are the same frames for every set of weights.
+    * Statistics and reporting as in item 23: every row and every set of
+      weights is reported; no test.
+    * **Expectation, written before running.** The differences stay small
+      (within 0.5 mm in the rows with at least 10 frames in several
+      participants). With (b) and (c) they move towards the residual
+      helping, as at level 0 of the sweep (+0.11 and +0.08 mm), but a
+      clear gain on real failures is not expected.
