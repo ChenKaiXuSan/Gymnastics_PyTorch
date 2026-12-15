@@ -412,3 +412,36 @@ Results: [`lab_validation_results_2026-12-15.md`](lab_validation_results_2026-12
     not separate it from the jitter-weighted rule; CanonPose should improve
     on its transfer result. Limits known in advance: three training
     participants and about 6,000 frames per view for every trained method.
+
+### 2026-12-15, fourth entry: leave-one-participant-out as the reported protocol (written before any of it was run)
+
+21. **Author's decision.** After item 20 had been written and while its
+    training jobs were queued (no result existed), the author decided that
+    the paper reports the laboratory takes with the leave-one-participant-out
+    models and asked for the complete laboratory analysis in the paper. The
+    transfer analysis stays the analysis that was specified before the data
+    were seen, and it is reported next to the retrained one. Fixed before
+    running:
+
+    - **Descriptors.** Analysis A, the rescoring of analysis B, the
+      synchronisation sensitivity (C2), the packaged-input and non-standard
+      take sensitivities and the two post hoc analyses of item 15 are
+      repeated with the label-free laboratory models of item 20. Each take
+      is predicted by the one model whose fold tests its participant, so
+      that model saw neither the participant's training nor validation
+      windows; P02 take01 is predicted by P02's model. Inputs, cycles,
+      references, eligibility rules and statistics are unchanged; with one
+      model per take there is no between-model spread. Outputs:
+      `local/runs/lab_validation_loso/`. Analyses that use no model (C1, D,
+      input check, geometry, the exploratory line comparison) are not
+      repeated.
+    - **Same-view controls.** Rerun, replacing "not rerun" of item 20: the
+      frozen rows feed one stream twice to the fold's label-free laboratory
+      model; the retrained rows use the saved configurations of the private
+      control runs (v1.2, one stream) on the laboratory folds. Weights of
+      the last epoch, like the full laboratory model.
+    - **Same-source reference.** The trained rows are also scored against
+      the same-source reference of the laboratory takes (item 19) with the
+      laboratory models.
+    - Nothing is selected or tuned on the laboratory takes, and every row
+      and analysis that is run is reported.

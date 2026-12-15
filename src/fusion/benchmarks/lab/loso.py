@@ -34,36 +34,48 @@ from common.paths import PROJECT_ROOT
 
 from .takes import BY_SUBJECT
 
+RUNS = PROJECT_ROOT / "local/runs/cycle_aware"
 #: Saved configuration of the paper's private fold runs (identical across the folds apart from the fold file).
-RECIPE = PROJECT_ROOT / "local/runs/cycle_aware/gymnastics_v1_1_equal_reliability_5fold_seed0/fold_01/config.yaml"
+RECIPE = RUNS / "gymnastics_v1_1_equal_reliability_5fold_seed0/fold_01/config.yaml"
 OUTPUT_ROOT = "local/runs/cycle_aware"
 FOLDS_DIR = "src/configs/fusion/folds/lab"
-#: Variant -> (sweep name, settings that differ from the label-free recipe).
-VARIANTS: dict[str, tuple[str, dict[str, Any]]] = {
-    "label_free": ("lab_v1_1_equal_reliability_loso_seed0", {}),
-    "refsup": ("lab_v1_1_refsup_loso_seed0", {"model": {"reliability": {"enabled": True}}, "data": {"train_with_reference": True}, "loss": {"recovery": {"target": "reference"}}}),
+#: Variant -> sweep name, settings that differ from its recipe, and the recipe (default: the label-free private runs).
+VARIANTS: dict[str, dict[str, Any]] = {
+    "label_free": {"sweep": "lab_v1_1_equal_reliability_loso_seed0", "changes": {}},
+    "refsup": {"sweep": "lab_v1_1_refsup_loso_seed0", "changes": {"model": {"reliability": {"enabled": True}}, "data": {"train_with_reference": True}, "loss": {"recovery": {"target": "reference"}}}},
     # Sensitivity: the private fold runs make about 5,400 updates in 50 epochs (108 batches each); three
     # laboratory participants give 9 batches, so 600 epochs make the same number of updates.
-    "label_free_matched": ("lab_v1_1_equal_reliability_loso_matched_seed0", {"trainer": {"max_epochs": 600}}),
+    "label_free_matched": {"sweep": "lab_v1_1_equal_reliability_loso_matched_seed0", "changes": {"trainer": {"max_epochs": 600}}},
+    # Same-view controls retrained on one stream: the saved configurations of the private control runs.
+    "only_a": {"sweep": "lab_v1_2_only_a_loso_seed0", "changes": {}, "recipe": RUNS / "gymnastics_v1_2_only_a_5fold_seed0/fold_01/config.yaml"},
+    "only_b": {"sweep": "lab_v1_2_only_b_loso_seed0", "changes": {}, "recipe": RUNS / "gymnastics_v1_2_only_b_5fold_seed0/fold_01/config.yaml"},
 }
 EXTERNAL = PROJECT_ROOT / "local/runs/external_published"
-#: Row -> (label, 3D targets, summary file, key of the transfer table or None).
+RULES = PROJECT_ROOT / "local/runs/fuse_depthaware/lab"
+SAME_VIEW_ROOT = EXTERNAL / "same_view/lab"
+#: Row -> (label, 3D targets, summary file, key of the transfer table or None); the order of the paper's main table.
 ROWS: dict[str, tuple[str, bool, Path, str | None]] = {
-    "view_a": ("Single view A", False, PROJECT_ROOT / "local/runs/fuse_depthaware/lab/summary_view_a_12joints.json", "view_a"),
-    "view_b": ("Single view B", False, PROJECT_ROOT / "local/runs/fuse_depthaware/lab/summary_view_b_12joints.json", "view_b"),
-    "avg_body_current": ("Body-frame average", False, PROJECT_ROOT / "local/runs/fuse_depthaware/lab/summary_avg_body_current_12joints.json", "avg_body_current"),
-    "kalman_rts_body_fusion": ("Kalman-RTS fusion", False, PROJECT_ROOT / "local/runs/fuse_depthaware/lab/summary_kalman_rts_body_fusion_12joints.json", "kalman_rts_body_fusion"),
-    "jitter_weighted_body_average": ("Jitter-weighted fusion", False, PROJECT_ROOT / "local/runs/fuse_depthaware/lab/summary_jitter_weighted_body_average_12joints.json", "jitter_weighted_body_average"),
+    "view_a": ("Single view A", False, RULES / "summary_view_a_12joints.json", "view_a"),
+    "view_b": ("Single view B", False, RULES / "summary_view_b_12joints.json", "view_b"),
+    "same_aa_frozen": ("Ours (A+A, frozen)", False, SAME_VIEW_ROOT / "summary_same_aa_frozen_12joints.json", "same_aa_frozen"),
+    "same_bb_frozen": ("Ours (B+B, frozen)", False, SAME_VIEW_ROOT / "summary_same_bb_frozen_12joints.json", "same_bb_frozen"),
+    "same_aa_retrained": ("Ours (A+A, retrained)", False, SAME_VIEW_ROOT / "summary_same_aa_retrained_12joints.json", "same_aa_retrained"),
+    "same_bb_retrained": ("Ours (B+B, retrained)", False, SAME_VIEW_ROOT / "summary_same_bb_retrained_12joints.json", "same_bb_retrained"),
+    "avg_body_current": ("Body-frame average", False, RULES / "summary_avg_body_current_12joints.json", "avg_body_current"),
+    "kalman_rts_body_fusion": ("Kalman-RTS fusion", False, RULES / "summary_kalman_rts_body_fusion_12joints.json", "kalman_rts_body_fusion"),
+    "jitter_weighted_body_average": ("Jitter-weighted fusion", False, RULES / "summary_jitter_weighted_body_average_12joints.json", "jitter_weighted_body_average"),
     "canonpose": ("CanonPose", False, EXTERNAL / "canonpose/lab/summary_canonical_average_12joints.json", "canonpose"),
     "metapose_s1": ("MetaPose (stage 1)", False, EXTERNAL / "metapose/lab/summary_s1_12joints.json", "metapose_s1"),
-    "prior": ("Optical-axis prior alone", False, EXTERNAL / f"internal/{VARIANTS['label_free'][0]}/summary_rule_12joints.json", "prior"),
-    "model": ("Ours (A+B)", False, EXTERNAL / f"model/{VARIANTS['label_free'][0]}/summary_model_12joints.json", "model"),
-    "model_matched": ("Ours (A+B), as many updates as a private fold run (sensitivity)", False, EXTERNAL / f"model/{VARIANTS['label_free_matched'][0]}/summary_model_12joints.json", "model"),
+    "prior": ("Optical-axis prior alone", False, EXTERNAL / f"internal/{VARIANTS['label_free']['sweep']}/summary_rule_12joints.json", "prior"),
+    "model": ("Ours (A+B)", False, EXTERNAL / f"model/{VARIANTS['label_free']['sweep']}/summary_model_12joints.json", "model"),
+    "model_matched": ("Ours (A+B), as many updates as a private fold run (sensitivity)", False, EXTERNAL / f"model/{VARIANTS['label_free_matched']['sweep']}/summary_model_12joints.json", "model"),
     "mdvpose": ("MDVPose", True, EXTERNAL / "mdvpose/lab/summary_procrustes_average_12joints.json", None),
     "mhformer": ("MHFormer", True, EXTERNAL / "mhformer/lab/summary_procrustes_average_12joints.json", None),
     "videopose3d_trained": ("VideoPose3D", True, EXTERNAL / "videopose3d_trained/lab/summary_procrustes_average_12joints.json", None),
-    "model_refsup": ("Ours, reference-supervised", True, EXTERNAL / f"model/{VARIANTS['refsup'][0]}/summary_model_12joints.json", None),
+    "model_refsup": ("Ours, reference-supervised", True, EXTERNAL / f"model/{VARIANTS['refsup']['sweep']}/summary_model_12joints.json", None),
 }
+#: Key of ``fusion.analysis.same_view.predictions`` -> row.
+SAME_VIEW_ROWS = {"AA": "same_aa_frozen", "BB": "same_bb_frozen", "Train-A": "same_aa_retrained", "Train-B": "same_bb_retrained"}
 
 
 def fold_file(fold: str) -> Path:
@@ -73,21 +85,87 @@ def fold_file(fold: str) -> Path:
     return path
 
 
-def recipe_config(variant: str, fold: str, *, recipe: Path = RECIPE):
-    """The private fold run's configuration with the laboratory takes as its data."""
+def recipe_config(variant: str, fold: str):
+    """The variant's private recipe with the laboratory takes as its data."""
     from omegaconf import OmegaConf
 
     from fusion.train import compose_config
 
     if variant not in VARIANTS:
         raise ValueError(f"variant must be one of {tuple(VARIANTS)}")
-    sweep, changes = VARIANTS[variant]
-    cfg = OmegaConf.load(recipe)
+    spec = VARIANTS[variant]
+    cfg = OmegaConf.load(spec.get("recipe", RECIPE))
     lab = OmegaConf.to_container(compose_config(["data=lab"]).data, resolve=True)
     data = OmegaConf.to_container(cfg.data, resolve=True)
     data.update({"name": "lab", "options": lab["options"], "cache_dir": None, "fold_json": str(Path(FOLDS_DIR) / f"{fold_file(fold).stem}.json"), "split": {"train": [], "val": [], "test": []}})
     cfg.data = OmegaConf.create(data)
-    return OmegaConf.merge(cfg, OmegaConf.create(changes), OmegaConf.create({"run_name": f"{sweep}/{fold}", "output_root": OUTPUT_ROOT, "checkpoint": None, "test_only": False, "folds_dir": None, "fold_ids": None}))
+    return OmegaConf.merge(cfg, OmegaConf.create(spec["changes"]), OmegaConf.create({"run_name": f"{spec['sweep']}/{fold}", "output_root": OUTPUT_ROOT, "checkpoint": None, "test_only": False, "folds_dir": None, "fold_ids": None}))
+
+
+def loso_models(variant: str = "label_free", *, which: str = "auto") -> list[dict[str, Any]]:
+    """One model per fold, each predicting the takes of its held-out participant into one shared directory."""
+    import hashlib
+
+    from fusion.external.published.model_rows import fold_checkpoint
+
+    from .takes import TAKES
+
+    by_participant: dict[str, list[str]] = {}
+    for take in TAKES:
+        by_participant.setdefault(take.participant, []).append(take.subject_id)
+    models = []
+    for path in sorted((PROJECT_ROOT / FOLDS_DIR).glob("fold_*.json")):
+        fold = json.loads(path.read_text(encoding="utf-8"))
+        (tested,) = fold["test"]
+        checkpoint = fold_checkpoint(RUNS / VARIANTS[variant]["sweep"], path.stem, which=which)
+        models.append({"fold": path.stem, "fold_json": path, "checkpoint": checkpoint, "sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(), "epoch_zero_based": None, "directory": "fold_loso", "subjects": by_participant[BY_SUBJECT[str(tested)].participant], "trained_on": [str(s) for s in fold["train"]], "validated_on": [str(s) for s in fold["val"]]})
+    return models
+
+
+def score_same_view(*, device: str = "cpu", which: str = "auto") -> dict[str, Path]:
+    """The four same-view controls with the leave-one-participant-out models, one summary per row.
+
+    The frozen rows feed one stream twice to the fold's label-free model; the
+    retrained rows use the fold's models trained on that stream alone
+    (``fusion.analysis.same_view``, as for the other datasets).
+    """
+    import torch
+    from omegaconf import OmegaConf
+
+    from fusion.analysis import same_view
+    from fusion.data import build_datamodule
+    from fusion.external.published.evaluate import COMPARISON_JOINTS, data_overrides, fold_files, write_summary
+    from fusion.external.published.model_rows import fold_checkpoint, load_module
+    from fusion.train import compose_config
+
+    from .comparators import _accumulate, _finish, _subset
+
+    folds: dict[str, list[dict[str, Any]]] = {}
+    for fold in fold_files("lab"):
+        cfg = compose_config(data_overrides("lab", fold))
+        datamodule = build_datamodule(OmegaConf.to_container(cfg.data, resolve=True))
+        datamodule.setup("test")
+        subset = _subset(datamodule, COMPARISON_JOINTS)
+        sums: dict[str, dict[str, list[float]]] = {}
+        files = {"AB": fold_checkpoint(RUNS / VARIANTS["label_free"]["sweep"], fold.stem, which=which), "Train-A": fold_checkpoint(RUNS / VARIANTS["only_a"]["sweep"], fold.stem, which=which), "Train-B": fold_checkpoint(RUNS / VARIANTS["only_b"]["sweep"], fold.stem, which=which)}
+        for names in (("AB",), ("Train-A", "Train-B")):
+            modules = {name: load_module(files[name], device) for name in names}
+            with torch.inference_mode():
+                for batch in datamodule.test_dataloader():
+                    scored = batch["reference_valid"] & batch["frame_mask"][..., None] & subset
+                    for name, pose, support in same_view.predictions(batch, modules, device):
+                        _accumulate(sums.setdefault(name, {}), batch, pose.float(), scored & support)
+        for name, row in SAME_VIEW_ROWS.items():
+            per_subject = _finish(sums[name])
+            (subject,) = per_subject
+            folds.setdefault(row, []).append({"fold": fold.stem, "pa_mpjpe": per_subject[subject]["pa_mpjpe"], "test_subjects": [subject], "entries": per_subject[subject]["entries"], "checkpoints": {key: str(files[key].relative_to(PROJECT_ROOT)) for key in (("AB",) if name in ("AA", "BB") else (name,))}})
+        print(f"[lab/loso] same-view controls {fold.stem}: scored", flush=True)
+    written = {}
+    for row, results in folds.items():
+        values = [r["pa_mpjpe"] for r in results]
+        payload = {"dataset": "lab", "folds": results, "summary": {"pa_mpjpe_mean": float(np.mean(values)), "pa_mpjpe_sd": float(np.std(values)), "folds": len(values), "joint_names": list(COMPARISON_JOINTS)}, "method": {"name": row, "checkpoint": which}}
+        written[row] = write_summary(SAME_VIEW_ROOT / f"summary_{row}_12joints.json", payload)
+    return written
 
 
 def train(variant: str, fold: str) -> dict[str, Any]:
@@ -111,7 +189,8 @@ def collect(transfer: dict | None = None) -> dict[str, Any]:
                 raise ValueError(f"{path}: a fold must test one participant, found {subjects}")
             per_participant[subjects[0]] = 1000.0 * float(fold["pa_mpjpe"])
         values = np.array([per_participant[s] for s in sorted(per_participant)])
-        row = {"label": label, "targets_3d": targets, "participants_mm": per_participant, "mean_mm": float(values.mean()), "sd_mm": float(values.std(ddof=1)) if len(values) > 1 else float("nan"), "folds": int(len(values)), "summary": str(path.relative_to(PROJECT_ROOT)), "method": payload.get("method")}
+        # ``fold_sd_mm`` is the SD the paper's tables print (population SD over the folds); ``sd_mm`` the sample SD.
+        row = {"label": label, "targets_3d": targets, "participants_mm": per_participant, "mean_mm": float(values.mean()), "sd_mm": float(values.std(ddof=1)) if len(values) > 1 else float("nan"), "fold_sd_mm": float(values.std()), "folds": int(len(values)), "summary": str(path.relative_to(PROJECT_ROOT)), "method": payload.get("method")}
         if transfer is not None and transfer_key in transfer.get("methods", {}):
             moved = transfer["methods"][transfer_key]["participants_mm"]
             row["transfer_participants_mm"] = {s: float(moved[s]) for s in per_participant if s in moved}
@@ -140,10 +219,10 @@ def table(result: dict[str, Any]) -> str:
     rows = result["rows"]
     subjects = sorted({s for row in rows.values() for s in row["participants_mm"]})
     names = [BY_SUBJECT[s].participant if s in BY_SUBJECT else s for s in subjects]
-    lines = ["| " + " | ".join(["Method", "3D targets", "PA-MPJPE (mm, mean ± SD over the five folds)", *names, "Minus full model (mm, 95 % t interval)", "Folds with lower model error", "Private-fold weights (transfer, mm)"]) + " |", "|" + "---|" * (6 + len(names))]
+    lines = ["| " + " | ".join(["Method", "3D targets", "PA-MPJPE (mm, mean ± SD over the five folds, as in the main table)", *names, "Minus full model (mm, 95 % t interval)", "Folds with lower model error", "Private-fold weights (transfer, mm)"]) + " |", "|" + "---|" * (6 + len(names))]
     for key, row in rows.items():
         difference = None if key == "model" else paired(result, key, "model")
-        cells = [row["label"], "yes" if row["targets_3d"] else "no", f"{row['mean_mm']:.1f} ± {row['sd_mm']:.1f}", *[f"{row['participants_mm'][s]:.1f}" if s in row["participants_mm"] else "n/a" for s in subjects]]
+        cells = [row["label"], "yes" if row["targets_3d"] else "no", f"{row['mean_mm']:.1f} ± {row['fold_sd_mm']:.1f}", *[f"{row['participants_mm'][s]:.1f}" if s in row["participants_mm"] else "n/a" for s in subjects]]
         cells += ["reference row", ""] if key == "model" else (["n/a", ""] if difference is None else [f"{difference['estimate']:.2f} [{difference['ci95'][0]:.2f}, {difference['ci95'][1]:.2f}]", f"{difference['participants_with_lower_second']}/{difference['participants']}"])
         cells.append(f"{row['transfer_mean_mm']:.1f}" if "transfer_mean_mm" in row else ("no private-fold weights" if row["targets_3d"] else "n/a"))
         lines.append("| " + " | ".join(cells) + " |")
@@ -170,11 +249,16 @@ def main(argv: Sequence[str] | None = None, *, output: Path) -> int:
     fit = sub.add_parser("train", help="train and test one fold")
     fit.add_argument("--variant", required=True, choices=tuple(VARIANTS))
     fit.add_argument("--fold", required=True)
+    same = sub.add_parser("same-view", help="score the four same-view controls with the leave-one-participant-out models")
+    same.add_argument("--device", default="cpu")
     sub.add_parser("report", help="collect every finished row into results/loso")
     args = parser.parse_args(list(argv) if argv is not None else None)
     if args.action == "train":
         result = train(args.variant, args.fold)
         print(f"[lab/loso] {args.variant} {args.fold}: {result['run_dir']}", flush=True)
+    elif args.action == "same-view":
+        for row, path in score_same_view(device=args.device).items():
+            print(f"[lab/loso] {row}: {path}", flush=True)
     else:
         print(table(report(output)), flush=True)
     return 0

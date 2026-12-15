@@ -42,6 +42,13 @@ def test_recipe_changes_only_the_data_source_and_the_declared_settings():
     assert {k: v for k, v in refsup.items() if k != "run_name"} == {k: v for k, v in label_free.items() if k != "run_name"}
     matched = OmegaConf.to_container(loso.recipe_config("label_free_matched", "fold_02"), resolve=True)
     assert matched["trainer"]["max_epochs"] == 600 and matched["optimizer"] == private["optimizer"]
+    for source in ("a", "b"):
+        recipe = loso.VARIANTS[f"only_{source}"]["recipe"]
+        if recipe.is_file():
+            control = OmegaConf.to_container(loso.recipe_config(f"only_{source}", "fold_02"), resolve=True)
+            stored = OmegaConf.to_container(OmegaConf.load(recipe), resolve=True)
+            assert control["data"]["single_source"] == source and control["data"]["name"] == "lab"
+            assert control["model"] == stored["model"] and control["loss"] == stored["loss"] and control["trainer"] == stored["trainer"]
     with pytest.raises(ValueError):
         loso.recipe_config("tuned", "fold_02")
 
@@ -78,5 +85,5 @@ def test_report_pairs_every_row_with_the_full_model(tmp_path, monkeypatch):
     difference = loso.paired(result, "mhformer", "model")
     assert difference["estimate"] == pytest.approx(5.0) and difference["participants_with_lower_second"] == 5
     lines = loso.table(result).splitlines()
-    assert "Ours (A+B)" in lines[2] and "reference row" in lines[2] and "22.0" in lines[2]
+    assert "Ours (A+B)" in lines[2] and "reference row" in lines[2] and "22.0" in lines[2] and "21.4 ± 2.1" in lines[2]  # population SD over the folds
     assert "MHFormer" in lines[3] and "| yes |" in lines[3] and "5/5" in lines[3] and "no private-fold weights" in lines[3]

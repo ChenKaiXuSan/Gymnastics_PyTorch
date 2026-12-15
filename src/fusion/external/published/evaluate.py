@@ -68,6 +68,8 @@ def reference_tag(extra_overrides: Sequence[str] = ()) -> str:
     for override in extra_overrides:
         if "reference_source=" in override and "two_view_triangulated" in override:
             return "_pseudoref"
+        if "reference_root=" in override and "same_source" in override:
+            return "_samesource"
     return ""
 
 

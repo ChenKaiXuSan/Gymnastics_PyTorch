@@ -9,6 +9,8 @@ options:
   # Outputs of `python -m fusion benchmark-lab` (inputs_field, cycles, reference_gt).
   run_root: local/runs/lab_validation
   split_cycle_root: local/runs/lab_validation/cycles
+  # Per-cycle reference (null = <run_root>/reference_gt, the 10-camera reference).
+  reference_root: null
   # Persons when data.fold_json is unset: every participant of a fold file.
   fold_json: src/configs/fusion/folds/lab/fold_01.json
   persons: null

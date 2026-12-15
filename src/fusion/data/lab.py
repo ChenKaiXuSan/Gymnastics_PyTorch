@@ -37,9 +37,11 @@ class LabDataModule(GymnasticsDataModule):
         options = dict(config.get("options") or {})
         root = _resolve(options.get("run_root", "local/runs/lab_validation"))
         cycles = _resolve(options.get("split_cycle_root", root / "cycles"))
-        super().__init__(config, trial_loader=lab_trial_loader(root / "inputs_field", cycles), reference_loader=lab_reference_loader(root / "reference_gt"), trial_transform=trial_transform)
+        reference = _resolve(options.get("reference_root") or root / "reference_gt")
+        self._independent_reference = not options.get("reference_root")
+        super().__init__(config, trial_loader=lab_trial_loader(root / "inputs_field", cycles), reference_loader=lab_reference_loader(reference), trial_transform=trial_transform)
 
     @property
     def reference_allowed_in_training(self) -> bool:
-        """The 10-camera reference is independent of the two input views."""
-        return True
+        """The 10-camera reference is independent of the two input views; any other reference is for scoring only."""
+        return self._independent_reference

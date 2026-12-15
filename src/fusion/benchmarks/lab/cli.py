@@ -74,7 +74,12 @@ def run_predict(args: argparse.Namespace) -> int:
     output = _resolve(args.output)
     subjects = [take.subject_id for take in resolve_takes(args.subjects)]
     name = args.name or (args.source if args.side_shift == 0 else f"{args.source}_shift{args.side_shift:+d}")
-    predict.run_predictions(subjects, source_root(output, args.source), output / "cycles", output / "predictions" / name, reference_root=output / "reference_gt", side_shift=args.side_shift, device=args.device)
+    models = None
+    if args.models == "loso":
+        from .loso import loso_models
+
+        models = loso_models(args.variant)
+    predict.run_predictions(subjects, source_root(output, args.source), output / "cycles", output / "predictions" / name, reference_root=output / "reference_gt", side_shift=args.side_shift, device=args.device, models=models)
     return 0
 
 
@@ -170,6 +175,8 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--side-shift", type=int, default=0, help="read the side view this many rows later (synchronisation sensitivity)")
     predict.add_argument("--name", default=None, help="name of the prediction set (default: the source, with the shift)")
     predict.add_argument("--device", default="cpu")
+    predict.add_argument("--models", choices=("private", "loso"), default="private", help="private: the paper's five private fold models predict every take; loso: each take is predicted by the laboratory model that did not train on its participant")
+    predict.add_argument("--variant", default="label_free", help="leave-one-participant-out variant (with --models loso)")
     predict.set_defaults(handler=run_predict)
     evaluate = stages.add_parser("evaluate", help="descriptor and Procrustes errors against the 10-camera reference")
     _add_common(evaluate)

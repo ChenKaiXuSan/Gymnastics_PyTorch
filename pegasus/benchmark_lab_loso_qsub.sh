@@ -5,7 +5,7 @@
 #   qsub -v VARIANT=label_free pegasus/benchmark_lab_loso_qsub.sh
 #   qsub -v VARIANT=label_free_matched,FOLDS=fold_01 pegasus/benchmark_lab_loso_qsub.sh
 #
-# VARIANT  label_free | refsup | label_free_matched   (required)
+# VARIANT  label_free | refsup | label_free_matched | only_a | only_b   (required)
 # FOLDS    "::"-separated fold names (default: all five)
 #
 # The trained baselines run through pegasus/external_trained_qsub.sh with DATASET=lab, e.g.
@@ -26,7 +26,7 @@
 set -u
 REPO="${REPO:-/work/HP260146/chenkaixu/TrunkRotation_SciRep/Gymnastics_PyTorch}"
 cd "$REPO" || exit 1
-: "${VARIANT:?VARIANT (label_free|refsup|label_free_matched) must be passed via qsub -v}"
+: "${VARIANT:?VARIANT must be passed via qsub -v}"
 FOLDS="${FOLDS:-fold_01::fold_02::fold_03::fold_04::fold_05}"
 export PYTHONPATH="$REPO/src"
 export HF_HUB_OFFLINE=1

@@ -267,16 +267,28 @@ def sample_rows(cycle_root: Path, subject: str) -> np.ndarray:
     return np.concatenate([np.arange(start, end) for start, end in spans])
 
 
-def run_predictions(subjects: Sequence[str], input_root: Path, cycle_root: Path, output: Path, *, reference_root: Path | None = None, side_shift: int = 0, device: str = "cpu", folds: Sequence[str] | None = None) -> dict:
-    """Predict every lab take with every fold model and save one file per fold and take."""
+def run_predictions(subjects: Sequence[str], input_root: Path, cycle_root: Path, output: Path, *, reference_root: Path | None = None, side_shift: int = 0, device: str = "cpu", folds: Sequence[str] | None = None, models: Sequence[dict[str, Any]] | None = None) -> dict:
+    """Predict the lab takes with every model and save one file per model directory and take.
+
+    ``models`` defaults to the paper's private fold models, each of which
+    predicts every take into ``<output>/<fold>``. A model may name the takes
+    it predicts (``subjects``) and its directory (``directory``): the
+    leave-one-participant-out models predict only their held-out participant
+    and share one directory, so each take has exactly one prediction.
+    """
     from fusion.external.published.model_rows import load_module
 
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     provenance = []
-    for model in fold_models():
+    requested = list(subjects)
+    for model in (fold_models() if models is None else models):
         if folds and model["fold"] not in folds:
             continue
+        subjects = [s for s in requested if s in model["subjects"]] if "subjects" in model else requested
+        if not subjects:
+            continue
+        directory = model.get("directory", model["fold"])
         datamodule = lab_datamodule(model["fold_json"], subjects, input_root, cycle_root, reference_root, side_shift=side_shift)
         module = load_module(model["checkpoint"], device)
         for result in predict_samples(datamodule, module, device):
@@ -284,13 +296,13 @@ def run_predictions(subjects: Sequence[str], input_root: Path, cycle_root: Path,
             fps = float(json.loads(record_path(cycle_root, result["subject"]).read_text(encoding="utf-8"))["metadata"]["fps"])
             if len(rows) != len(result["timestamps"]) or not np.allclose((rows - rows[0]) / fps, result["timestamps"]):
                 raise ValueError(f"{result['subject']}: prediction frames do not match the cycle record")
-            target = output / model["fold"] / f"person_{result['subject']}.npz"
+            target = output / directory / f"person_{result['subject']}.npz"
             target.parent.mkdir(parents=True, exist_ok=True)
             arrays = {k: v for k, v in result.items() if isinstance(v, np.ndarray)}
             np.savez_compressed(target, rows=rows, side_shift=np.int64(side_shift), pa=json.dumps(result["pa"]), **arrays)
-        provenance.append({"fold": model["fold"], "checkpoint": str(model["checkpoint"]), "sha256": model["sha256"], "epoch_zero_based": model["epoch_zero_based"]})
-        print(f"[lab/predict] {model['fold']}: {len(subjects)} takes -> {output / model['fold']}", flush=True)
+        provenance.append({"fold": model["fold"], "checkpoint": str(model["checkpoint"]), "sha256": model["sha256"], "epoch_zero_based": model.get("epoch_zero_based"), "directory": directory, "subjects": list(subjects)})
+        print(f"[lab/predict] {model['fold']}: {len(subjects)} takes -> {output / directory}", flush=True)
         del module, datamodule
-    summary = {"input_root": str(input_root), "cycle_root": str(cycle_root), "reference_root": str(reference_root) if reference_root else None, "side_shift": int(side_shift), "subjects": list(subjects), "checkpoints": provenance}
+    summary = {"input_root": str(input_root), "cycle_root": str(cycle_root), "reference_root": str(reference_root) if reference_root else None, "side_shift": int(side_shift), "subjects": requested, "checkpoints": provenance}
     (output / "provenance.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
