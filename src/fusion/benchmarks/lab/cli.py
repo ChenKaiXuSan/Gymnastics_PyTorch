@@ -131,6 +131,12 @@ def run_analysis(args: argparse.Namespace) -> int:
         analyses.run_length_sensitivity(output)
     elif args.which == "bias-structure":
         analyses.run_bias_structure(output)
+    elif args.which == "comparators":
+        from .comparators import run_comparators
+
+        run_comparators(output, takes, device=getattr(args, "device", "cpu") or "cpu")
+        if (output / "reference_same_source" / "estimated").is_dir():  # written by the bridge analysis
+            run_comparators(output, takes, device=getattr(args, "device", "cpu") or "cpu", reference="same_source_estimated")
     print(f"[lab/analysis] {args.which}: done")
     return 0
 
@@ -165,7 +171,7 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.set_defaults(handler=run_evaluate)
     analysis = stages.add_parser("analysis", help="secondary analyses: bridge, sync-estimation, sync-sensitivity, gt-noise, geometry; line-decomposition is exploratory, length-sensitivity and bias-structure are post hoc")
     _add_common(analysis)
-    analysis.add_argument("which", choices=("bridge", "sync-estimation", "sync-sensitivity", "gt-noise", "geometry", "line-decomposition", "input-check", "length-sensitivity", "bias-structure"))
+    analysis.add_argument("which", choices=("bridge", "sync-estimation", "sync-sensitivity", "gt-noise", "geometry", "line-decomposition", "input-check", "length-sensitivity", "bias-structure", "comparators"))
     analysis.add_argument("--shifts", type=int, nargs="*", default=[-10, -5, -2, -1, 1, 2, 5, 10], help="side-view shifts of sync-sensitivity (rows)")
     analysis.add_argument("--ffmpeg", default=None, help="ffmpeg binary for sync-estimation (default: PATH)")
     analysis.set_defaults(handler=run_analysis)

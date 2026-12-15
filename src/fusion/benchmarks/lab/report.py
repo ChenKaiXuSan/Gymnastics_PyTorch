@@ -281,6 +281,45 @@ def bias_structure_table(structure: dict) -> str:
     return f"Post hoc, not part of the protocol; {len(structure['participants'])} participants, descriptive. Between participants: line of the participants' mean estimate on their mean reference (slope below 1 = differences between people are compressed). Within participants: cycle values after removing each participant's means.\n\n" + _table(["Descriptor", "Source", "Bias, mean of participants [95% CI, t]", "Between: slope", "Between: Pearson r", "Between: Spearman", "Within: slope", "Within: Pearson r"], rows)
 
 
+def comparators_table(comparators: dict) -> str:
+    """Per-frame pose error of every label-free row of the paper's main table (post hoc)."""
+    standard = comparators["groups"]["standard"]
+    other = comparators["groups"].get("nonstandard", {})
+    subjects = sorted(s for s in next(iter(comparators["methods"].values()))["participants_mm"] if BY_SUBJECT[s].standard)
+    rows = []
+    for method in comparators["order"]:
+        entry, group = comparators["methods"][method], standard[method]
+        paired = group.get("minus_model_mm")
+        difference = "reference row" if paired is None else f"{_f(paired['estimate'], 2)} [{_f(paired['ci95'][0], 2)}, {_f(paired['ci95'][1], 2)}]"
+        count = "" if paired is None else f"{paired['participants_with_lower_model_error']}/{paired['participants']}"
+        rows.append([entry["label"], _f(group["mean_of_participants_mm"], 1), _f(group["sd_of_participants_mm"], 1), *[_f(entry["participants_mm"][s], 1) for s in subjects], difference, count, entry["runs"], _f(max(entry["run_sd_mm"].values()), 2), _f(other[method]["mean_of_participants_mm"], 1) if method in other else "n/a"])
+    text = _table(["Method", "PA-MPJPE (mm, mean of participants)", "SD of participants", *[label(s) for s in subjects], "Method minus full model (mm, 95 % t interval)", "Participants with lower model error", "Models", "Largest between-model SD", "P02 take01 (non-standard)"], rows)
+    checks = comparators.get("checks", {})
+    notes = ["Twelve comparison joints, 10-camera reference, field inputs. Methods with weights use the five private-fold models and are averaged over them; no method saw a laboratory recording or a 3D target."]
+    if "primary_analysis_max_abs_difference_mm" in checks:
+        notes.append(f"The two views, the prior and the full model differ from the primary analysis by at most {checks['primary_analysis_max_abs_difference_mm']:.3f} mm.")
+    if "same_view_loop_max_abs_difference_mm" in checks:
+        notes.append(f"The rows the same-view loop shares with this table differ by at most {checks['same_view_loop_max_abs_difference_mm']:.3f} mm per participant.")
+    return text + "\n" + " ".join(notes) + "\n"
+
+
+def comparators_reference_table(by_reference: dict[str, dict]) -> str:
+    """The comparators' errors against each reference side by side (standard takes)."""
+    first = next(iter(by_reference.values()))
+    header = ["Method"]
+    for summary in by_reference.values():
+        header += [f"Against the {summary['reference_label']} (mm)", "Minus full model (mm)"]
+    rows = []
+    for method in first["order"]:
+        row = [first["methods"][method]["label"]]
+        for summary in by_reference.values():
+            group = summary["groups"]["standard"].get(method)
+            paired = (group or {}).get("minus_model_mm")
+            row += ["n/a" if group is None else _f(group["mean_of_participants_mm"], 1), "" if paired is None else f"{_f(paired['estimate'], 1)} ({paired['participants_with_lower_model_error']}/{paired['participants']})"]
+        rows.append(row)
+    return _table(header, rows) + "\nThe same predictions and joint-frames scored against two references; in brackets the participants in which the full model has the lower error. The same-source reference is built from the two input views themselves, like the reference of the private recordings.\n"
+
+
 def render(output: Path) -> str:
     """Every table as one Markdown document."""
     results = Path(output) / "results"
@@ -328,6 +367,12 @@ def render(output: Path) -> str:
     geometry = _load(results / "geometry" / "summary.json")
     if geometry:
         sections.append(("Camera geometry", geometry_table(geometry)))
+    comparators = _load(results / "comparators" / "summary.json")
+    if comparators:
+        sections.append(("Post hoc: per-frame pose error of the label-free comparators", comparators_table(comparators)))
+        same_source = _load(results / "comparators" / "summary_same_source_estimated.json")
+        if same_source:
+            sections.append(("Post hoc: the comparators against the two references", comparators_reference_table({"gt": {"reference_label": "10-camera reference", **comparators}, "same_source_estimated": same_source})))
     structure = _load(results / "field_bias_structure" / "summary.json")
     if structure:
         sections.append(("Post hoc: structure of the errors across and within participants", bias_structure_table(structure)))

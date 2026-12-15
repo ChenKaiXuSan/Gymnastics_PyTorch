@@ -114,7 +114,7 @@ def lab_reference_loader(reference_root: Path | None, *, side_shift: int = 0):
     return load
 
 
-def lab_datamodule(fold_json: Path, subjects: Sequence[str], input_root: Path, cycle_root: Path, reference_root: Path | None, *, side_shift: int = 0):
+def lab_datamodule(fold_json: Path, subjects: Sequence[str], input_root: Path, cycle_root: Path, reference_root: Path | None, *, side_shift: int = 0, trial_transform=None):
     """The gymnastics data module with the lab takes as its test split (the fold's data settings otherwise)."""
     from omegaconf import OmegaConf
 
@@ -129,6 +129,7 @@ def lab_datamodule(fold_json: Path, subjects: Sequence[str], input_root: Path, c
         OmegaConf.to_container(cfg.data, resolve=True),
         trial_loader=lab_trial_loader(input_root, cycle_root, side_shift=side_shift),
         reference_loader=lab_reference_loader(reference_root, side_shift=side_shift),
+        trial_transform=trial_transform,
     )
     datamodule.setup("test")
     return datamodule

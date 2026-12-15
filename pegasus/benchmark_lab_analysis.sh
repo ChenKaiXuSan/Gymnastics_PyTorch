@@ -41,5 +41,6 @@ $LAB analysis input-check
 $LAB analysis line-decomposition   # exploratory, not part of the protocol
 $LAB analysis length-sensitivity   # post hoc
 $LAB analysis bias-structure       # post hoc
+$LAB analysis comparators          # post hoc: label-free rows of the main table (CanonPose, MetaPose stage 1 need their envs)
 wait "$sync_pid"
 $LAB report

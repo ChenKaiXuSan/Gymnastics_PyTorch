@@ -332,3 +332,32 @@ Results: [`lab_validation_results_2026-12-15.md`](lab_validation_results_2026-12
     `single_source` setting of the data module, off by default). The check
     that this code path reproduces the paper's private per-cycle descriptors
     (2.2e-4) was repeated on that tree.
+
+### 2026-12-15, second entry, after the results had been reported
+
+18. **Per-frame pose error of the label-free comparators (post hoc).** The
+    frozen protocol scored four sources (the two views, the prior, the full
+    model). After the results had been read, the remaining rows of the
+    paper's main table that need no 3D target were scored on the laboratory
+    takes against the 10-camera reference: the three classical fusion rules,
+    CanonPose with the five lifters trained on the private folds, MetaPose
+    stage 1, and the four same-view controls. Nothing was trained or tuned on
+    a laboratory recording, the settings are those of the private evaluation,
+    and every row that was run is reported. Checks: the scoring loop
+    reproduces the stored private per-participant errors of the classical
+    rules exactly (three participants of fold 1), and the two views, the
+    prior and the full model reproduce the primary analysis. Methods trained
+    with 3D targets (MDVPose, MHFormer, VideoPose3D, the reference-supervised
+    variant) have no private-fold weights, and five participants cannot
+    train them, so they are not scored. The same-view rows need
+    `fusion.analysis.same_view`, which was uncommitted work of another
+    analysis when this ran (item 17); without it the stage skips those rows.
+    Like item 16, the noise rule of section 4 is not applied to these errors.
+19. **The same rows against the same-source reference (post hoc).** Analysis
+    B scored only the descriptors against the same-source reference. After
+    the rows of item 18 had been read, the same predictions were also scored
+    against the estimated same-source reference (the private recipe applied
+    to the two input views), on the same joint-frames. The question was
+    whether the order of the methods on the private recordings, whose
+    reference is built in that way, is also seen with an independent
+    reference.

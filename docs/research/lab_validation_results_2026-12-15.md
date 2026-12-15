@@ -8,9 +8,10 @@ lateral), and a markerless reference triangulated from ten further cameras.
 The same pipeline as the paper is applied without retraining: SAM 3D Body per
 view, the geometric prior, and the five fold models of the paper.
 
-**Status.** These results are not in the manuscript. Whether the ethics
-approval and the informed consent cover the five laboratory participants has
-to be confirmed by the authors before any of this is used.
+**Status.** These results are not in the manuscript. The authors have
+confirmed that the ethics approval (no. 52) and the informed consent cover
+the five laboratory participants. Findings 13 and 14 were added later on
+2026-12-15 (deviations log, 18 and 19).
 
 ## Findings
 
@@ -102,6 +103,57 @@ mean over participants of each participant's mean absolute error.
     Decimation and smoothing leave ROM unchanged and change the derivative
     descriptors strongly.
 
+13. **Among the label-free methods the prior and the full model have the
+    lowest error, level with the jitter-weighted rule (post hoc).** The rows
+    of the paper's main table that need no 3D target were scored on the
+    laboratory takes with the settings and weights of the private evaluation
+    (deviations log, 18). PA-MPJPE over the 12 comparison joints, mm:
+
+    | Method | Private recordings, same-source reference (paper) | Laboratory, same-source reference | Laboratory, 10-camera reference |
+    |---|---|---|---|
+    | Single view A | 31.7 | 31.3 | 32.6 |
+    | Single view B | 37.6 | 32.7 | 33.8 |
+    | Ours (A+A, frozen) | 31.7 | 31.3 | 32.5 |
+    | Ours (B+B, frozen) | 37.5 | 32.7 | 33.7 |
+    | Ours (A+A, retrained) | 31.7 | 31.3 | 32.5 |
+    | Ours (B+B, retrained) | 37.6 | 32.7 | 33.7 |
+    | Body-frame average | 27.5 | 23.8 | 27.0 |
+    | Kalman-RTS fusion | 27.4 | 24.5 | 26.8 |
+    | Jitter-weighted fusion | 26.9 | 23.4 | 22.2 |
+    | CanonPose | 28.0 | 44.7 | 44.5 |
+    | MetaPose (stage 1) | 43.3 | 46.6 | 49.4 |
+    | Optical-axis prior alone | 18.0 | 14.5 | 22.0 |
+    | Ours (A+B) | 18.2 | 14.7 | 22.0 |
+
+    Against the 10-camera reference: the same-view controls stay at the
+    single-view error (32.5 and 33.7 mm), so the gain needs the second view.
+    The prior and the full model (22.0 mm) are 4.9–5.0 mm below the
+    body-frame average and Kalman-RTS fusion and 22.5–27.5 mm below CanonPose
+    and MetaPose stage 1, in all five participants. The jitter-weighted rule
+    is level with them: 22.2 mm, 0.26 mm above the full model (95 % interval
+    −2.07 to 2.58), with the lower error in two of five participants.
+    CanonPose is far from its private value (44.5 against 28.0 mm) and
+    unstable: its five lifters differ by up to 4.6 mm for a participant, and
+    P02 is at 58.9 mm. Its lifters saw only the private camera placements;
+    the laboratory cameras looked further down (Limits).
+
+14. **A reference built from the two input views favours the prior and the
+    full model (post hoc).** Scored against the same-source reference of the
+    laboratory takes, the same predictions reproduce the order of the
+    private column: 14.5 and 14.7 mm for the prior and the full model, and
+    23.4–24.5 mm for the three classical rules, 8.7–9.8 mm above the full
+    model in all five participants (private recordings: 8.7–9.3 mm). Against
+    the 10-camera reference the prior and the full model are at 22.0 mm, the
+    distance to the body-frame average and Kalman-RTS fusion is 5 mm, and
+    the distance to the jitter-weighted rule is gone. The same-source
+    reference therefore understates the error of the prior and the full
+    model by about 7 mm and widens their distance to the classical rules by
+    4–8 mm. A plausible reason, not tested here: the reference triangulates
+    the 2D keypoints of the same two detections, and the prior also keeps
+    each view's image-plane position and replaces its depth. What does not
+    depend on the reference: two views are better than one, and CanonPose
+    and MetaPose stage 1 are worse than every fusion rule.
+
 ## Limits
 
 - Five participants, one standard take each. Statements across participants
@@ -131,6 +183,14 @@ bash pegasus/benchmark_lab_analysis.sh
 - Output: `local/runs/lab_validation/` (`results/tables.md`, one
   `summary.json` and the per-cycle CSV files per analysis; log in
   `joblogs/analysis_20261215_0927.log`).
+- The comparators (`analysis comparators`, the last step of the script, about
+  30 minutes on the CPU; logs `joblogs/comparators*_20261215.log`) need the
+  CanonPose lifters of the private folds
+  (`local/runs/external_published/canonpose/gymnastics`), the released
+  VideoPose3D checkpoint and the MetaPose TensorFlow environment; the
+  same-view rows need `fusion.analysis.same_view` and its retrained models.
+  The scoring loop reproduces the stored private per-participant errors of
+  the three classical rules exactly (three participants of fold 1).
 - Checkpoints: the five `last.ckpt` of
   `local/runs/cycle_aware/gymnastics_v1_1_equal_reliability_5fold_seed0`,
   SHA-256 as in the paper's run manifest
@@ -451,6 +511,46 @@ Gated (pairwise consensus, 20 px). Descriptor differences, mean of participants:
 | Angle between the two optical axes | 90.7 [86.4, 95.2] | 82.9 to 101.4 | 91.7 | 93.0 | 90.0 | 93.6 | 94.1 | 91.1 |
 | View A: unfolded azimuth (0 = seen from the front, 180 = from behind) | see range | -14.1 to 12.2 | -2.1 | -4.3 | 0.8 | -2.9 | -6.6 | 178.6 |
 | View B: unfolded azimuth (sign = side of the body) | 94 of 137 positive | n/a | -95.9 | -99.3 | -91.8 | -98.1 | -103.5 | 84.8 |
+
+#### Post hoc: per-frame pose error of the label-free comparators
+
+| Method | PA-MPJPE (mm, mean of participants) | SD of participants | P01 | P02 | P03 | P04 | P05 | Method minus full model (mm, 95 % t interval) | Participants with lower model error | Models | Largest between-model SD | P02 take01 (non-standard) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Single view A | 32.6 | 3.0 | 29.7 | 36.2 | 32.0 | 30.1 | 35.1 | 10.66 [8.58, 12.74] | 5/5 | 1 | 0.00 | 31.0 |
+| Single view B | 33.8 | 5.1 | 26.7 | 36.2 | 34.1 | 31.7 | 40.3 | 11.85 [8.45, 15.24] | 5/5 | 1 | 0.00 | 37.9 |
+| Ours (A+A, frozen) | 32.5 | 2.9 | 29.4 | 36.1 | 31.9 | 30.0 | 34.9 | 10.50 [8.36, 12.64] | 5/5 | 5 | 0.11 | 30.8 |
+| Ours (B+B, frozen) | 33.7 | 5.1 | 26.5 | 36.1 | 34.0 | 31.6 | 40.2 | 11.72 [8.31, 15.12] | 5/5 | 5 | 0.12 | 37.8 |
+| Ours (A+A, retrained) | 32.5 | 3.0 | 29.5 | 36.1 | 32.0 | 30.0 | 35.1 | 10.56 [8.49, 12.64] | 5/5 | 5 | 0.08 | 30.8 |
+| Ours (B+B, retrained) | 33.7 | 5.1 | 26.6 | 36.1 | 34.0 | 31.6 | 40.3 | 11.78 [8.36, 15.21] | 5/5 | 5 | 0.04 | 37.9 |
+| Body-frame average | 27.0 | 3.8 | 22.6 | 28.9 | 27.0 | 24.3 | 32.2 | 5.03 [3.34, 6.73] | 5/5 | 1 | 0.00 | 28.1 |
+| Kalman-RTS fusion | 26.8 | 3.3 | 23.6 | 28.4 | 26.7 | 23.8 | 31.6 | 4.86 [3.70, 6.02] | 5/5 | 1 | 0.00 | 27.5 |
+| Jitter-weighted fusion | 22.2 | 3.9 | 17.1 | 25.3 | 22.6 | 19.5 | 26.6 | 0.26 [-2.07, 2.58] | 3/5 | 1 | 0.00 | 24.7 |
+| CanonPose | 44.5 | 8.5 | 37.8 | 58.9 | 41.5 | 39.3 | 44.8 | 22.51 [13.23, 31.79] | 5/5 | 5 | 4.61 | 78.9 |
+| MetaPose (stage 1) | 49.4 | 5.2 | 52.4 | 57.1 | 47.1 | 45.8 | 44.7 | 27.46 [19.55, 35.36] | 5/5 | 1 | 0.00 | 52.7 |
+| Optical-axis prior alone | 22.0 | 2.9 | 19.6 | 23.4 | 20.6 | 20.1 | 26.5 | 0.08 [-0.07, 0.22] | 3/5 | 5 | 0.00 | 23.6 |
+| Ours (A+B) | 22.0 | 2.9 | 19.5 | 23.2 | 20.6 | 20.1 | 26.5 | reference row |  | 5 | 0.13 | 23.5 |
+
+Twelve comparison joints, 10-camera reference, field inputs. Methods with weights use the five private-fold models and are averaged over them; no method saw a laboratory recording or a 3D target. The two views, the prior and the full model differ from the primary analysis by at most 0.000 mm. The rows the same-view loop shares with this table differ by at most 0.000 mm per participant.
+
+#### Post hoc: the comparators against the two references
+
+| Method | Against the 10-camera reference (mm) | Minus full model (mm) | Against the same-source reference (private recipe) (mm) | Minus full model (mm) |
+|---|---|---|---|---|
+| Single view A | 32.6 | 10.7 (5/5) | 31.3 | 16.7 (5/5) |
+| Single view B | 33.8 | 11.8 (5/5) | 32.7 | 18.1 (5/5) |
+| Ours (A+A, frozen) | 32.5 | 10.5 (5/5) | 31.3 | 16.6 (5/5) |
+| Ours (B+B, frozen) | 33.7 | 11.7 (5/5) | 32.7 | 18.0 (5/5) |
+| Ours (A+A, retrained) | 32.5 | 10.6 (5/5) | 31.3 | 16.6 (5/5) |
+| Ours (B+B, retrained) | 33.7 | 11.8 (5/5) | 32.7 | 18.0 (5/5) |
+| Body-frame average | 27.0 | 5.0 (5/5) | 23.8 | 9.1 (5/5) |
+| Kalman-RTS fusion | 26.8 | 4.9 (5/5) | 24.5 | 9.8 (5/5) |
+| Jitter-weighted fusion | 22.2 | 0.3 (3/5) | 23.4 | 8.7 (5/5) |
+| CanonPose | 44.5 | 22.5 (5/5) | 44.7 | 30.0 (5/5) |
+| MetaPose (stage 1) | 49.4 | 27.5 (5/5) | 46.6 | 32.0 (5/5) |
+| Optical-axis prior alone | 22.0 | 0.1 (3/5) | 14.5 | -0.1 (1/5) |
+| Ours (A+B) | 22.0 |  | 14.7 |  |
+
+The same predictions and joint-frames scored against two references; in brackets the participants in which the full model has the lower error. The same-source reference is built from the two input views themselves, like the reference of the private recordings.
 
 #### Post hoc: structure of the errors across and within participants
 
