@@ -1,0 +1,47 @@
+"""Summary of the laboratory module ablations (pure functions, small synthetic files)."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from fusion.benchmarks.lab import ablation, paper_tables
+
+
+def _payload(errors_by_fold):
+    return {"folds": [{"fold": f"fold_{i:02d}", "per_subject": {s: {"pa_mpjpe": mm / 1000.0} for s, mm in errors.items()}} for i, errors in enumerate(errors_by_fold, 1)]}
+
+
+def _write(root, run, level, variant, errors_by_fold):
+    path = root / "corruption" / run / f"level_{level:g}_{variant}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(_payload(errors_by_fold)))
+
+
+def test_collect_pairs_every_ablation_with_the_full_model_of_its_weights(tmp_path):
+    _, full, pattern = ablation.SETS["loso"]
+    for level, base in ((0.0, 22.0), (1.0, 24.0), (2.0, 30.0)):
+        _write(tmp_path, full, level, "model", [{"9001": base}, {"9002": base + 2.0}])
+        _write(tmp_path, full, level, "rule", [{"9001": base + level}, {"9002": base + 2.0 + level}])
+        _write(tmp_path, pattern.format(preset="no_film"), level, "model", [{"9001": base + 0.5 * level}, {"9002": base + 2.0 - 0.1}])
+    result = ablation.collect(root=tmp_path)
+    assert list(result["sets"]) == ["loso"]  # the private-fold set has no files and is left out
+    block = result["sets"]["loso"]
+    assert [row["row"] for row in block["rows"]] == ["Residual", "FiLM conditioning"]  # ablations without files are skipped
+    assert block["full_model"]["2"]["mean_mm"] == pytest.approx(31.0)
+    residual, film = block["rows"]
+    assert residual["levels"]["2"]["difference"]["estimate"] == pytest.approx(2.0) and residual["levels"]["0"]["difference"]["estimate"] == pytest.approx(0.0)
+    assert film["levels"]["2"]["difference"]["values"] == pytest.approx({"9001": 1.0, "9002": -0.1})
+    assert film["levels"]["2"]["difference"]["participants_positive"] == 1
+    assert "FiLM conditioning" in ablation.table(result)
+    assert paper_tables.ablation_cells(result) == {"Final model (mm)": ["23.0", "31.0"], "Residual": ["+0.00", "+2.00"], "FiLM conditioning": ["-0.05", "+0.45"]}
+    table = paper_tables.ablation_table(result, zh=False)
+    assert "Leave-one-participant-out & Final model (mm) & 23.0 $\\pm$ 1.0" in table and " & FiLM conditioning & $-$0.05 [" in table
+    assert "FiLM 调制" in paper_tables.ablation_table(result, zh=True)
+
+
+def test_a_set_without_its_full_model_is_left_out(tmp_path):
+    _, _, pattern = ablation.SETS["transfer"]
+    _write(tmp_path, pattern.format(preset="no_phase"), 0.0, "model", [{"9001": 22.0}])
+    assert ablation.collect(root=tmp_path)["sets"] == {}

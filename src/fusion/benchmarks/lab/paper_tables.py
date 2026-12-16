@@ -72,6 +72,9 @@ ZH = {
     "Participants": "参与者数", "Participant mean [95% CI]": "参与者均值 [95% CI]", "All frames": "全部帧", "View disagreement, top 1%": "两视角分歧最大的 1%",
     "One view: limb $>$ 60$^\\circ$ off": "一个视角：肢段偏离超过 60$^\\circ$", "Worse view $>$ 2$\\times$ better": "较差视角的误差超过较好视角的 2 倍",
     "Both views: limb $>$ 60$^\\circ$ off": "两个视角：肢段偏离超过 60$^\\circ$", "no such frames": "无此类帧", "n/a": "--", "Lowest at": "最低点",
+    "Removed": "移除的组件", "Final model (mm)": "最终模型 (mm)", "Residual": "残差", "Motion branches and FiLM": "运动分支与 FiLM", "FiLM conditioning": "FiLM 调制",
+    "Cross-view attention": "跨视角注意力", "Long-motion branch": "长程运动分支", "Short-motion branch": "短程运动分支", "Phase encoding": "相位编码",
+    "Clean [95% CI]": "干净输入 [95% CI]", "Level 1 [95% CI]": "等级 1 [95% CI]", "Level 2 [95% CI]": "等级 2 [95% CI]",
 }
 SOURCE_LABELS = {"One view: limb > 60 deg off": "One view: limb $>$ 60$^\\circ$ off", "Worse view > 2x better": "Worse view $>$ 2$\\times$ better", "Both views: limb > 60 deg off": "Both views: limb $>$ 60$^\\circ$ off",
                  "Prior": "Prior alone", "Kalman-RTS fusion": "Kalman--RTS fusion", "ROM (deg)": "ROM ($^\\circ$)", "Speed P95 (deg/s)": "Speed P95 ($^\\circ$/s)"}
@@ -314,6 +317,38 @@ def robustness_tables(result: dict, zh: bool) -> tuple[str, str]:
     return sweep, failures
 
 
+def ablation_table(result: dict, zh: bool) -> str:
+    """Module ablations of the laboratory takes (``ablation.collect``): both sets of weights, every level."""
+    levels = [f"{level:g}" for level in result["levels"]]
+    names = {"0": "Clean [95% CI]", "1": "Level 1 [95% CI]", "2": "Level 2 [95% CI]"}
+    header, rows, rules = ["Weights", "Removed"], [], []
+    for level in levels:
+        header += [names.get(level, f"Level {level} [95% CI]"), "Model lower"]
+    for block in result["sets"].values():
+        if rows:
+            rules.append(len(rows))
+        final = [block["label"], "Final model (mm)"]
+        for level in levels:
+            final += [f"{block['full_model'][level]['mean_mm']:.1f} ± {block['full_model'][level]['sd_mm']:.1f}", ""]
+        rows.append(final)
+        for row in block["rows"]:
+            cells = [block["label"], row["row"]]
+            for level in levels:
+                difference = row["levels"][level]["difference"]
+                cells += [_signed_interval(difference), f"{difference['participants_positive']}/{difference['participants']}"]
+            rows.append(cells)
+    return tabular(header, rows, zh=zh, align="ll" + "rr" * len(levels), rules=rules, repeat_first=False)
+
+
+def ablation_cells(result: dict, key: str = "loso") -> dict[str, list[str]]:
+    """Laboratory cells of main Table 3 (clean, level 2) for one set of weights: the final model and every row."""
+    block = result["sets"][key]
+    cells = {"Final model (mm)": [f"{block['full_model'][level]['mean_mm']:.1f}" for level in ("0", "2")]}
+    for row in block["rows"]:
+        cells[row["row"]] = [f"{row['levels'][level]['difference']['estimate']:+.2f}" for level in ("0", "2")]
+    return cells
+
+
 ALPHA_ROOT = PROJECT_ROOT / "local" / "runs" / "external_published" / "alpha" / "lab"
 
 
@@ -369,6 +404,7 @@ def write_tables(paper: Path, output: Path, transfer_root: Path) -> dict[str, An
     geometry = report._load(transfer_root / "results" / "geometry" / "summary.json")
     estimation, sensitivity = report._load(transfer_root / "results" / "sync_estimation" / "summary.json"), report._load(output / "results" / "sync_sensitivity" / "summary.json")
     robustness = report._load(transfer_root / "results" / "robustness" / "summary.json")
+    ablation = report._load(transfer_root / "results" / "ablation" / "summary.json")
     alpha = alpha_curves()
     cells = main_cells(loso)
     missing = [key for key in POSE_ROWS if key not in cells]
@@ -397,6 +433,8 @@ def write_tables(paper: Path, output: Path, transfer_root: Path) -> dict[str, An
             files["lab_robustness_sweep.tex"], files["lab_robustness_failures.tex"] = robustness_tables(robustness, zh)
         if alpha:
             files["lab_alpha.tex"] = alpha_table(alpha, zh)
+        if ablation and ablation.get("sets"):
+            files["lab_ablation.tex"] = ablation_table(ablation, zh)
         for name, text in files.items():
             (folder / name).write_text(text, encoding="utf-8")
         print(f"[lab/paper-tables] {len(files)} tables -> {folder}", flush=True)
@@ -406,6 +444,9 @@ def write_tables(paper: Path, output: Path, transfer_root: Path) -> dict[str, An
         facts["robustness"] = robustness
     if alpha:
         facts["alpha_curves"] = alpha
+    if ablation and "loso" in ablation.get("sets", {}):
+        facts["ablation"] = ablation
+        facts["ablation_table_cells"] = ablation_cells(ablation)
     facts["sources"] = {"pose": str((transfer_root / "results" / "loso" / "summary.json").relative_to(PROJECT_ROOT)), "descriptors": str((output / "results" / "field" / "summary.json").relative_to(PROJECT_ROOT))}
     target = paper / "scientific_report_initial" / "tables" / "lab_numbers.json"
     target.write_text(json.dumps(facts, indent=2, default=float) + "\n", encoding="utf-8")
