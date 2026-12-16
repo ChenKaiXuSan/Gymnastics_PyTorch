@@ -37,8 +37,9 @@ def test_recipe_changes_only_the_data_source_and_the_declared_settings():
     assert label_free["data"]["name"] == "lab" and label_free["data"]["fold_json"].endswith("folds/lab/fold_02.json")
     assert label_free["run_name"] == "lab_v1_1_equal_reliability_loso_seed0/fold_02"
     refsup = OmegaConf.to_container(loso.recipe_config("refsup", "fold_02"), resolve=True)
-    assert refsup["model"]["reliability"]["enabled"] and refsup["data"]["train_with_reference"] and refsup["loss"]["recovery"]["target"] == "reference"
-    refsup["model"]["reliability"]["enabled"], refsup["data"]["train_with_reference"], refsup["loss"]["recovery"]["target"] = False, False, "pseudo"
+    assert refsup["run_name"] == "lab_v1_2_refsup_loso_seed0/fold_02"
+    assert not refsup["model"]["reliability"]["enabled"] and refsup["data"]["train_with_reference"] and refsup["loss"]["recovery"]["target"] == "reference"
+    refsup["data"]["train_with_reference"], refsup["loss"]["recovery"]["target"] = False, "pseudo"
     assert {k: v for k, v in refsup.items() if k != "run_name"} == {k: v for k, v in label_free.items() if k != "run_name"}
     matched = OmegaConf.to_container(loso.recipe_config("label_free_matched", "fold_02"), resolve=True)
     assert matched["trainer"]["max_epochs"] == 600 and matched["optimizer"] == private["optimizer"]

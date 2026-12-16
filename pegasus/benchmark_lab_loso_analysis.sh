@@ -26,7 +26,7 @@ PART="${PART:-all}"   # pose | descriptors | all (the descriptors need only the 
 
 if [[ "$PART" != descriptors ]]; then
 # --- per-frame pose errors of every row of the main table (12 comparison joints)
-for sweep in lab_v1_1_equal_reliability_loso_seed0 lab_v1_1_equal_reliability_loso_matched_seed0 lab_v1_1_refsup_loso_seed0; do
+for sweep in lab_v1_1_equal_reliability_loso_seed0 lab_v1_1_equal_reliability_loso_matched_seed0 lab_v1_2_refsup_loso_seed0; do
   [ -d "local/runs/cycle_aware/$sweep" ] || continue
   $EXT model --dataset lab --run "local/runs/cycle_aware/$sweep" --joints comparison12 --device cpu
 done
@@ -39,7 +39,7 @@ $EXT canonpose --dataset lab --stage evaluate --mode canonical_average --joints 
 for method in mhformer mdvpose videopose3d-trained; do
   $EXT "$method" --dataset lab --stage evaluate --mode procrustes_average --joints comparison12 --device cpu --override "$SAME_SOURCE"
 done
-$EXT model --dataset lab --run local/runs/cycle_aware/lab_v1_1_refsup_loso_seed0 --joints comparison12 --device cpu --override "$SAME_SOURCE"
+$EXT model --dataset lab --run local/runs/cycle_aware/lab_v1_2_refsup_loso_seed0 --joints comparison12 --device cpu --override "$SAME_SOURCE"
 $LAB loso report
 fi
 

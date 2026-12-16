@@ -18,7 +18,7 @@ the commands that produce the other columns of the main table:
 
 The full model is trained with the saved configuration of the private fold
 runs; only the data block names the laboratory takes. The reference-supervised
-variant differs from it in the three settings in which the paper's
+variant differs from it in the two settings in which the paper's
 reference-supervised runs differ from its label-free runs.
 """
 
@@ -42,7 +42,7 @@ FOLDS_DIR = "src/configs/fusion/folds/lab"
 #: Variant -> sweep name, settings that differ from its recipe, and the recipe (default: the label-free private runs).
 VARIANTS: dict[str, dict[str, Any]] = {
     "label_free": {"sweep": "lab_v1_1_equal_reliability_loso_seed0", "changes": {}},
-    "refsup": {"sweep": "lab_v1_1_refsup_loso_seed0", "changes": {"model": {"reliability": {"enabled": True}}, "data": {"train_with_reference": True}, "loss": {"recovery": {"target": "reference"}}}},
+    "refsup": {"sweep": "lab_v1_2_refsup_loso_seed0", "changes": {"data": {"train_with_reference": True}, "loss": {"recovery": {"target": "reference"}}}},
     # Sensitivity: the private fold runs make about 5,400 updates in 50 epochs (108 batches each); three
     # laboratory participants give 9 batches, so 600 epochs make the same number of updates.
     "label_free_matched": {"sweep": "lab_v1_1_equal_reliability_loso_matched_seed0", "changes": {"trainer": {"max_epochs": 600}}},
