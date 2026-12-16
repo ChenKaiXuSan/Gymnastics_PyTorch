@@ -163,7 +163,7 @@ def bridge_tables(bridge: dict, field_native: dict) -> str:
     parts.append("Estimated relative pose of the two input cameras against the calibration:\n\n" + _table(["Take", "Frame pairs", "Inlier ratio", "Held-out reprojection (px)", "View angle, estimated (deg)", "View angle, calibrated (deg)", "Rotation error (deg)", "Baseline, estimated (m)", "Baseline, calibrated (m)", "Translation direction error (deg)"], rows))
     native = bridge["against_reference"]["standard"].get("native", {})
     rows = []
-    for kind, name in (("estimated", "Same-source, estimated relative pose (private recipe)"), ("calibrated", "Same-source, calibrated relative pose")):
+    for kind, name in (("estimated", "Two-view, estimated relative pose (private recipe)"), ("calibrated", "Two-view, calibrated relative pose")):
         if kind not in native:
             continue
         for metric, metric_name, digits in METRICS:
@@ -171,7 +171,7 @@ def bridge_tables(bridge: dict, field_native: dict) -> str:
             rows.append([name, metric_name, native[kind]["cycles"], _f(entry["abs_difference_mean_of_participants"], digits), _f(entry["signed_difference_mean_of_participants"], digits), _f(entry["value_mean"], digits), _f(entry["reference_mean"], digits)])
     parts.append("Descriptors of the same-source references against the 10-camera reference (five standard takes, native protocol):\n\n" + _table(["Reference", "Descriptor", "Cycles", "Abs. difference (mean of participants)", "Signed difference", "Its mean", "10-camera mean"], rows))
     rows = []
-    scored = {"10-camera reference": field_native, "same-source, estimated": bridge["sources_scored_against"]["estimated"].get("standard"), "same-source, calibrated": bridge["sources_scored_against"]["calibrated"].get("standard")}
+    scored = {"10-camera reference": field_native, "two-view, estimated": bridge["sources_scored_against"]["estimated"].get("standard"), "two-view, calibrated": bridge["sources_scored_against"]["calibrated"].get("standard")}
     for metric, metric_name, digits in METRICS:
         for name, native_block in scored.items():
             if native_block is None:

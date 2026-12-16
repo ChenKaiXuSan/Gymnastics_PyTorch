@@ -41,16 +41,16 @@ ZH = {
     "Ours (A+A, retrained)": "本文模型（A+A，重训）", "Ours (B+B, retrained)": "本文模型（B+B，重训）", "Body-frame average": "身体坐标系平均",
     "Kalman-RTS fusion": "Kalman--RTS 融合", "Kalman--RTS fusion": "Kalman--RTS 融合", "Jitter-weighted fusion": "抖动加权融合", "MetaPose (stage 1)": "MetaPose（阶段 1）",
     "Optical-axis prior alone": "仅光轴先验", "Ours (A+B)": "本文模型（A+B）", "Ours (A+B), 600 epochs": "本文模型（A+B），600 轮", "Ours, reference-supervised": "本文模型，参考监督",
-    "Ours minus method [95% CI]": "本文模型减该方法 [95% CI]", "Ours lower": "本文模型更低", "Private-fold weights": "私有折权重", "Same-source reference": "同源参考",
+    "Ours minus method [95% CI]": "本文模型减该方法 [95% CI]", "Ours lower": "本文模型更低", "Private-fold weights": "私有折权重", "Two-view reference": "双视角参考",
     "Descriptor": "描述指标", "Source": "姿态来源", "Pose source": "姿态来源", "View A": "视角 A", "View B": "视角 B", "Prior alone": "仅先验", "Full model": "完整模型",
     "Full model, private-fold weights": "完整模型，私有折权重", "ROM (deg)": "ROM ($^\\circ$)", "Speed P95 (deg/s)": "角速度 P95 ($^\\circ$/s)", "Log jerk": "对数急动度",
     "Abs. error": "绝对误差", "Participant range": "参与者范围", "Bias": "偏差", "95% limits of agreement": "95% 一致性界限", "Within-participant SD": "参与者内 SD",
     "Between-participant SD": "参与者间 SD", "Reference": "参考", "Cycles": "周期数", "Compared with": "比较对象", "Model lower": "模型更低",
     "Other minus model [95% CI]": "对方减模型 [95% CI]", "Reference split-half difference": "参考的两半相机差异", "Reported as": "报告结论",
     "within the reference's noise": "在参考噪声之内", "lower error than this source in this sample": "本样本中误差低于该来源", "no lower error was observed": "未观察到更低的误差",
-    "mixed": "不一致", "Scored against": "评分所用参考", "10-camera reference": "十相机参考", "same-source, estimated": "同源，估计的相对位姿",
-    "same-source, calibrated": "同源，标定的相对位姿", "Same-source, estimated relative pose (private recipe)": "同源，估计的相对位姿（私有数据的做法）",
-    "Same-source, calibrated relative pose": "同源，标定的相对位姿", "Abs. difference": "绝对差", "Signed difference": "有符号差", "Its mean": "其均值", "10-camera mean": "十相机均值",
+    "mixed": "不一致", "Scored against": "评分所用参考", "10-camera reference": "十相机参考", "two-view, estimated": "双视角，估计的相对位姿",
+    "two-view, calibrated": "双视角，标定的相对位姿", "Two-view, estimated relative pose (private recipe)": "双视角，估计的相对位姿（私有数据的做法）",
+    "Two-view, calibrated relative pose": "双视角，标定的相对位姿", "Abs. difference": "绝对差", "Signed difference": "有符号差", "Its mean": "其均值", "10-camera mean": "十相机均值",
     "Comparison": "比较", "Measurement": "测量方式", "native (primary)": "原生采样（主分析）", "every second frame": "隔帧抽取", "100 ms Savitzky-Golay": "100 ms Savitzky--Golay",
     "All ten cameras (per frame) against the packaged reference": "十台相机逐帧重建 对 发布的参考", "Half A against half B": "相机半组 A 对 半组 B",
     "Estimator": "估计器", "Estimates": "估计次数", "Mean signed error": "平均有符号误差", "Mean abs. error": "平均绝对误差", "Max abs. error": "最大绝对误差",
@@ -208,7 +208,7 @@ def pose_table(loso: dict[str, Any], zh: bool) -> str:
         cells.append(f"{row['transfer_mean_mm']:.1f}" if "transfer_mean_mm" in row and key != "model_matched" else "--")
         cells.append(f"{row['same_source_mean_mm']:.1f}" if "same_source_mean_mm" in row else "--")
         body.append(cells)
-    header = ["Method", "3D targets", *names, "Mean", "Ours minus method [95% CI]", "Ours lower", "Private-fold weights", "Same-source reference"]
+    header = ["Method", "3D targets", *names, "Mean", "Ours minus method [95% CI]", "Ours lower", "Private-fold weights", "Two-view reference"]
     return tabular(header, body, zh=zh, rules=rules)
 
 
@@ -354,7 +354,7 @@ ALPHA_ROOT = PROJECT_ROOT / "local" / "runs" / "external_published" / "alpha" / 
 
 def alpha_curves(root: Path = ALPHA_ROOT) -> dict[str, Any] | None:
     """Error of the optical-axis prior over its discount, against both references of the laboratory takes."""
-    files = {"10-camera reference": root / "calibration_comparison12.json", "Same-source reference": root / "calibration_comparison12_samesource.json"}
+    files = {"10-camera reference": root / "calibration_comparison12.json", "Two-view reference": root / "calibration_comparison12_samesource.json"}
     if not all(path.exists() for path in files.values()):
         return None
     curves: dict[str, Any] = {}

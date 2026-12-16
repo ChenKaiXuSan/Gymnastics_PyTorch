@@ -63,7 +63,7 @@ def render_tables(results: Path, destination: Path):
         'Native-time validation of the cohort descriptors: subject-mean absolute error [95\\% subject-bootstrap CI]. '
         'Each physical cycle is counted once; all four sources share valid trunk frames and cycles. '
         'Numbers in parentheses are subjects; eligible/available cycles: '+counts+'. '
-        'Private values are agreement with a same-source reference. ROM is Q95--Q05; speed is P95, not a maximum; '
+        'Private values are agreement with the two-view reference. ROM is Q95--Q05; speed is P95, not a maximum; '
         'log jerk is dimensionless. No equivalence or clinical tolerance is assumed.',
         'tab:measurement',header,main[:-1],main=True))
     (destination/'native_measurement_bias.tex').write_text(_table(
