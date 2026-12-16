@@ -78,9 +78,9 @@ def test_alpha_curves_report_the_lowest_point_and_the_change_from_the_plain_aver
     for name, errors in (("calibration_comparison12.json", [27.0, 22.0, 23.0]), ("calibration_comparison12_samesource.json", [24.0, 15.0, 14.0])):
         (tmp_path / name).write_text(json.dumps({"dataset_table": {"curves": {"alphas": [0.0, 0.8, 0.98], "global_mm": errors}}}))
     curves = paper_tables.alpha_curves(tmp_path)
-    assert curves["10-camera reference"]["best_alpha"] == 0.8 and curves["Same-source reference"]["best_alpha"] == 0.98
-    assert curves["Same-source reference"]["change_percent"]["0.8"] == pytest.approx(-37.5)
+    assert curves["10-camera reference"]["best_alpha"] == 0.8 and curves["Two-view reference"]["best_alpha"] == 0.98
+    assert curves["Two-view reference"]["change_percent"]["0.8"] == pytest.approx(-37.5)
     text = paper_tables.alpha_table(curves, zh=False)
     assert "Scored against & 0 & 0.8 & 0.98 & Lowest at\\\\" in text and "10-camera reference & 27.0 & 22.0 & 23.0 & 0.8\\\\" in text
-    assert "同源参考 & 24.0 & 15.0 & 14.0 & 0.98" in paper_tables.alpha_table(curves, zh=True)
+    assert "双视角参考 & 24.0 & 15.0 & 14.0 & 0.98" in paper_tables.alpha_table(curves, zh=True)
     assert paper_tables.alpha_curves(tmp_path / "missing") is None

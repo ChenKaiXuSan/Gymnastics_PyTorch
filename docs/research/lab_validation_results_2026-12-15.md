@@ -301,6 +301,61 @@ mean over participants of each participant's mean absolute error.
     laboratory takes played no part in choosing alpha = 0.8. Files:
     `local/runs/external_published/alpha/lab/calibration_comparison12{,_samesource}.json`.
 
+21. **The components of the residual network: the private-fold weights
+    reproduce the order of the private data, the briefly trained
+    leave-one-participant-out models only the FiLM effect** (deviation 27;
+    30 leave-one-participant-out trainings of about 450 updates, and the
+    private ablation models without retraining). Ablation minus full model
+    of the same set of weights on the same corrupted windows, mean over the
+    five participants in mm [95 % t interval], participants with the lower
+    full-model error; the residual row is the prior alone minus the full
+    model (finding 18):
+
+    | Weights | Removed | Clean | Level 1 | Level 2 |
+    |---|---|---|---|---|
+    | Leave-one-participant-out (22.1 / 25.3 / 31.1 mm) | Residual | -0.11 [-0.28, +0.06], 1/5 | +0.10 [-0.09, +0.29], 4/5 | +0.58 [+0.41, +0.75], 5/5 |
+    | | Motion branches and FiLM | -0.02 [-0.11, +0.07], 2/5 | +0.09 [+0.01, +0.18], 5/5 | +0.41 [+0.28, +0.53], 5/5 |
+    | | FiLM conditioning | +0.02 [-0.05, +0.08], 4/5 | +0.12 [+0.06, +0.18], 5/5 | +0.38 [+0.26, +0.50], 5/5 |
+    | | Cross-view attention | -0.04 [-0.09, +0.02], 1/5 | -0.00 [-0.05, +0.05], 3/5 | +0.06 [+0.00, +0.11], 4/5 |
+    | | Long-motion branch | -0.07 [-0.13, +0.00], 1/5 | -0.00 [-0.04, +0.04], 2/5 | +0.13 [+0.05, +0.22], 5/5 |
+    | | Short-motion branch | -0.03 [-0.09, +0.03], 1/5 | -0.01 [-0.04, +0.02], 2/5 | +0.06 [-0.01, +0.14], 4/5 |
+    | | Phase encoding | -0.04 [-0.07, -0.01], 0/5 | -0.02 [-0.04, +0.01], 1/5 | +0.07 [-0.02, +0.15], 4/5 |
+    | Private-fold weights (22.0 / 24.3 / 28.7 mm) | Residual | +0.08 [-0.07, +0.22], 3/5 | +1.10 [+0.52, +1.67], 5/5 | +2.93 [+1.96, +3.89], 5/5 |
+    | | Motion branches and FiLM | +0.02 [-0.09, +0.13], 3/5 | +0.30 [+0.08, +0.53], 5/5 | +0.59 [+0.23, +0.94], 5/5 |
+    | | FiLM conditioning | +0.04 [-0.03, +0.11], 3/5 | +0.31 [+0.11, +0.50], 5/5 | +0.67 [+0.29, +1.04], 5/5 |
+    | | Cross-view attention | -0.04 [-0.22, +0.13], 1/5 | +0.35 [+0.05, +0.65], 4/5 | +0.74 [+0.09, +1.40], 5/5 |
+    | | Long-motion branch | -0.02 [-0.04, -0.00], 0/5 | +0.06 [-0.02, +0.13], 5/5 | +0.27 [+0.19, +0.36], 5/5 |
+    | | Short-motion branch | -0.02 [-0.09, +0.05], 2/5 | +0.06 [-0.03, +0.15], 4/5 | +0.27 [+0.15, +0.38], 5/5 |
+    | | Phase encoding | +0.02 [-0.03, +0.06], 3/5 | +0.01 [-0.07, +0.09], 2/5 | -0.01 [-0.09, +0.08], 4/5 |
+
+    * With the private-fold weights the laboratory takes show the order of
+      the private data and FreeMan at level 2 (paper's Table 3: +0.64,
+      +0.58, +0.48, +0.27, +0.12, +0.02 mm on the private data): the motion
+      branches with FiLM, FiLM alone and the cross-view attention cost 0.6
+      to 0.7 mm, the long- and short-motion branches 0.3 mm each, the phase
+      encoding nothing; all five participants agree for the first five
+      rows. The cross-view interval is wide (+0.09 to +1.40) because of one
+      participant (P02 +1.59, P05 +0.13).
+    * With the leave-one-participant-out models the two rows without FiLM
+      cost 0.4 mm at level 2, about two thirds of what the whole residual
+      is worth there (0.58 mm), in all five participants. The cross-view
+      attention costs 0.06 mm and the other three rows 0.06 to 0.13 mm.
+      After about 450 updates the residual has learnt the FiLM path and
+      little else; this is a statement about the short schedule, not about
+      the laboratory takes, since the same takes show the cross-view effect
+      with the private-fold weights.
+    * Clean input: no component changes the error by more than 0.07 mm
+      (leave-one-participant-out) or 0.04 mm (private-fold weights).
+    * Five participants and one seed: no test is applied. The full-model
+      values and the residual row are those of finding 18 (same sweep
+      files; clean input 22.14 and 21.96 mm).
+    * Files: `local/runs/lab_validation/results/ablation/{summary.json,table.md}`
+      (per-participant values included); the sweeps are in
+      `local/runs/external_published/corruption/lab_v1_2_<preset>_loso_seed0`
+      and `.../lab_transfer_gymnastics_v1_2_<preset>_5fold_seed0`. In the
+      paper: the laboratory columns of Table 3 (leave-one-participant-out
+      models) and the two laboratory blocks of Supplementary Table S9.
+
 ## Limits
 
 - Five participants, one standard take each. Statements across participants
@@ -371,6 +426,21 @@ bash pegasus/benchmark_lab_analysis.sh
   the analysis ran on. That tree carried uncommitted changes of an unrelated
   analysis (same-view controls) that leave the default data path unchanged.
 - Deviations from the frozen protocol: section 11 of the protocol.
+
+Module ablations (finding 21). Training on one GPU (about 9 minutes per
+preset for the five folds), then evaluation on the CPU (about 5 minutes per
+preset and set of weights):
+
+```bash
+for P in pose_only no_film no_cross_view no_long_motion no_short_motion no_phase; do
+  qsub -l elapstim_req=00:30:00 -v VARIANT=ablation_$P pegasus/benchmark_lab_loso_qsub.sh
+  python -m fusion external-published corruption --dataset lab --run $RUNS/lab_v1_2_${P}_loso_seed0 --levels 0,1,2 --variants model --device cpu
+  ln -sfn gymnastics_v1_2_${P}_5fold_seed0 $RUNS/lab_transfer_gymnastics_v1_2_${P}_5fold_seed0
+  python -m fusion external-published corruption --dataset lab --run $RUNS/lab_transfer_gymnastics_v1_2_${P}_5fold_seed0 --folds-dir src/configs/fusion/folds/lab_transfer --levels 0,1,2 --variants model --device cpu
+done   # the second line after the job of the first has finished
+python -m fusion benchmark-lab ablation       # local/runs/lab_validation/results/ablation
+python -m fusion benchmark-lab paper-tables   # tables/lab_ablation_rows.tex and the cells of Table 3 in lab_numbers.json
+```
 
 ## Figures
 

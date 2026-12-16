@@ -36,9 +36,12 @@ def test_collect_pairs_every_ablation_with_the_full_model_of_its_weights(tmp_pat
     assert film["levels"]["2"]["difference"]["participants_positive"] == 1
     assert "FiLM conditioning" in ablation.table(result)
     assert paper_tables.ablation_cells(result) == {"Final model (mm)": ["23.0", "31.0"], "Residual": ["+0.00", "+2.00"], "FiLM conditioning": ["-0.05", "+0.45"]}
-    table = paper_tables.ablation_table(result, zh=False)
-    assert "Leave-one-participant-out & Final model (mm) & 23.0 $\\pm$ 1.0" in table and " & FiLM conditioning & $-$0.05 [" in table
-    assert "FiLM 调制" in paper_tables.ablation_table(result, zh=True)
+    rows = paper_tables.ablation_rows(result, zh=False).splitlines()
+    assert rows[0] == "\\midrule" and rows[1] == "\\multicolumn{5}{l}{\\textit{Laboratory, 5 participants, leave-one-participant-out models (95\\% interval)}}\\\\"
+    # change (participants with the lower final-model error) and the 95 % interval, clean then level 2
+    assert rows[2].startswith("Residual & $+0.00$ (0) & [") and rows[3].startswith("FiLM conditioning & $-0.05$ (0) & [$-0.69$, $+0.59$] & $+0.45$ (1) & [")
+    assert rows[3].endswith("\\\\") and rows[3].count("&") == 4
+    assert paper_tables.ablation_rows(result, zh=True).splitlines()[3].startswith("FiLM 条件调制 & ")
 
 
 def test_a_set_without_its_full_model_is_left_out(tmp_path):

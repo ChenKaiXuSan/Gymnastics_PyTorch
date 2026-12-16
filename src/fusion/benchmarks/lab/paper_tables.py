@@ -72,9 +72,6 @@ ZH = {
     "Participants": "参与者数", "Participant mean [95% CI]": "参与者均值 [95% CI]", "All frames": "全部帧", "View disagreement, top 1%": "两视角分歧最大的 1%",
     "One view: limb $>$ 60$^\\circ$ off": "一个视角：肢段偏离超过 60$^\\circ$", "Worse view $>$ 2$\\times$ better": "较差视角的误差超过较好视角的 2 倍",
     "Both views: limb $>$ 60$^\\circ$ off": "两个视角：肢段偏离超过 60$^\\circ$", "no such frames": "无此类帧", "n/a": "--", "Lowest at": "最低点",
-    "Removed": "移除的组件", "Final model (mm)": "最终模型 (mm)", "Residual": "残差", "Motion branches and FiLM": "运动分支与 FiLM", "FiLM conditioning": "FiLM 调制",
-    "Cross-view attention": "跨视角注意力", "Long-motion branch": "长程运动分支", "Short-motion branch": "短程运动分支", "Phase encoding": "相位编码",
-    "Clean [95% CI]": "干净输入 [95% CI]", "Level 1 [95% CI]": "等级 1 [95% CI]", "Level 2 [95% CI]": "等级 2 [95% CI]",
 }
 SOURCE_LABELS = {"One view: limb > 60 deg off": "One view: limb $>$ 60$^\\circ$ off", "Worse view > 2x better": "Worse view $>$ 2$\\times$ better", "Both views: limb > 60 deg off": "Both views: limb $>$ 60$^\\circ$ off",
                  "Prior": "Prior alone", "Kalman-RTS fusion": "Kalman--RTS fusion", "ROM (deg)": "ROM ($^\\circ$)", "Speed P95 (deg/s)": "Speed P95 ($^\\circ$/s)"}
@@ -317,27 +314,41 @@ def robustness_tables(result: dict, zh: bool) -> tuple[str, str]:
     return sweep, failures
 
 
-def ablation_table(result: dict, zh: bool) -> str:
-    """Module ablations of the laboratory takes (``ablation.collect``): both sets of weights, every level."""
-    levels = [f"{level:g}" for level in result["levels"]]
-    names = {"0": "Clean [95% CI]", "1": "Level 1 [95% CI]", "2": "Level 2 [95% CI]"}
-    header, rows, rules = ["Weights", "Removed"], [], []
-    for level in levels:
-        header += [names.get(level, f"Level {level} [95% CI]"), "Model lower"]
-    for block in result["sets"].values():
-        if rows:
-            rules.append(len(rows))
-        final = [block["label"], "Final model (mm)"]
-        for level in levels:
-            final += [f"{block['full_model'][level]['mean_mm']:.1f} ± {block['full_model'][level]['sd_mm']:.1f}", ""]
-        rows.append(final)
+#: Row and block labels of the supplementary ablation statistics table, (English, Chinese).
+ABLATION_LABELS = {
+    "Residual": "残差", "Motion branches and FiLM": "运动分支与 FiLM", "FiLM conditioning": "FiLM 条件调制", "Cross-view attention": "跨视角注意力",
+    "Long-motion branch": "长程运动分支", "Short-motion branch": "短程运动分支", "Phase encoding": "相位编码",
+}
+ABLATION_BLOCKS = {
+    "loso": ("Laboratory, 5 participants, leave-one-participant-out models (95\\% interval)", "实验室，5 名参与者，留一参与者模型（95\\% 区间）"),
+    "transfer": ("Laboratory, 5 participants, private-fold weights (95\\% interval)", "实验室，5 名参与者，私有折权重（95\\% 区间）"),
+}
+
+
+def _signed(value: float) -> str:
+    text = f"{value:+.2f}"
+    return "$+0.00$" if text == "-0.00" else f"${text}$"
+
+
+def ablation_rows(result: dict, zh: bool) -> str:
+    """Laboratory blocks of the supplementary ablation statistics table (``ablation.collect``).
+
+    Rows only, in the columns of that table (clean and level 2: change with the
+    number of participants with the lower final-model error, then the 95 %
+    t interval where the other blocks give a p value); read into the table
+    with the TeX primitive ``\\input``.
+    """
+    lines = []
+    for key, block in result["sets"].items():
+        title = ABLATION_BLOCKS[key][1 if zh else 0]
+        lines += ["\\midrule", f"\\multicolumn{{5}}{{l}}{{\\textit{{{title}}}}}\\\\"]
         for row in block["rows"]:
-            cells = [block["label"], row["row"]]
-            for level in levels:
+            cells = [ABLATION_LABELS[row["row"]] if zh else row["row"]]
+            for level in ("0", "2"):
                 difference = row["levels"][level]["difference"]
-                cells += [_signed_interval(difference), f"{difference['participants_positive']}/{difference['participants']}"]
-            rows.append(cells)
-    return tabular(header, rows, zh=zh, align="ll" + "rr" * len(levels), rules=rules, repeat_first=False)
+                cells += [f"{_signed(difference['estimate'])} ({difference['participants_positive']})", f"[{_signed(difference['ci95'][0])}, {_signed(difference['ci95'][1])}]"]
+            lines.append(" & ".join(cells) + "\\\\")
+    return "\n".join(lines) + "\n"
 
 
 def ablation_cells(result: dict, key: str = "loso") -> dict[str, list[str]]:
@@ -345,7 +356,7 @@ def ablation_cells(result: dict, key: str = "loso") -> dict[str, list[str]]:
     block = result["sets"][key]
     cells = {"Final model (mm)": [f"{block['full_model'][level]['mean_mm']:.1f}" for level in ("0", "2")]}
     for row in block["rows"]:
-        cells[row["row"]] = [f"{row['levels'][level]['difference']['estimate']:+.2f}" for level in ("0", "2")]
+        cells[row["row"]] = [_signed(row["levels"][level]["difference"]["estimate"]).strip("$") for level in ("0", "2")]
     return cells
 
 
@@ -434,7 +445,7 @@ def write_tables(paper: Path, output: Path, transfer_root: Path) -> dict[str, An
         if alpha:
             files["lab_alpha.tex"] = alpha_table(alpha, zh)
         if ablation and ablation.get("sets"):
-            files["lab_ablation.tex"] = ablation_table(ablation, zh)
+            files["lab_ablation_rows.tex"] = ablation_rows(ablation, zh)
         for name, text in files.items():
             (folder / name).write_text(text, encoding="utf-8")
         print(f"[lab/paper-tables] {len(files)} tables -> {folder}", flush=True)

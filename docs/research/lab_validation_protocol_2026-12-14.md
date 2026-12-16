@@ -648,3 +648,43 @@ Results: [`lab_validation_results_2026-12-15.md`](lab_validation_results_2026-12
       branches smaller (+0.1 to +0.3 mm), the phase encoding near zero;
       clean input within 0.2 mm of zero. With five participants some of
       these intervals may include zero.
+
+### 2026-12-16, eleventh entry: outcome of item 27 against the recorded expectation
+
+28. **What was run and what came out.** All 30 leave-one-participant-out
+    ablation models were trained (six GPU jobs, five final checkpoints
+    each) and both sets of weights were scored at levels 0, 1 and 2; every
+    row, level and set of weights is reported (results document, finding
+    21).
+
+    * Expectation (a), leave-one-participant-out models: **not met.** The
+      components were expected within about 0.2 mm of zero at every level
+      with no stable order. The two rows without FiLM cost 0.41 and
+      0.38 mm at level 2, with intervals that exclude zero and all five
+      participants; the other four rows are within 0.13 mm and every row
+      is within 0.12 mm at levels 0 and 1. So most of the 0.58 mm that the
+      residual is worth after about 450 updates comes through FiLM, and
+      the cross-view attention contributes 0.06 mm.
+    * Expectation (b), private-fold weights: **met.** Motion branches with
+      FiLM, FiLM and cross-view attention +0.59, +0.67 and +0.74 mm at
+      level 2 (expected +0.3 to +0.8), long- and short-motion branches
+      +0.27 mm each (expected +0.1 to +0.3), phase encoding -0.01 mm, clean
+      input within 0.04 mm. The intervals exclude zero for the first five
+      rows.
+    * Reporting in the paper: the laboratory columns of main Table 3 use
+      the leave-one-participant-out models as fixed in item 27. Both sets
+      of weights with intervals and counts are two blocks of the existing
+      Supplementary Table S9 instead of a table of their own, because the
+      author asked for a shorter supplement on the same day; like the other
+      blocks of that table they show levels 0 and 2, and level 1 is in the
+      results document only. The caption sentence that the laboratory takes
+      are not ablated was removed.
+    * Checks: the full-model values and the residual row are those of
+      item 26 (same sweep files; clean input 22.14 and 21.96 mm); each
+      leave-one-participant-out fold tests its one held-out participant and
+      each private fold model predicts all five; the checksums of the
+      private ablation results under `local/runs/external_published` are
+      unchanged (the private runs are addressed through symbolic links with
+      their own names).
+    * Not run: ablations of the 600-epoch recipe (item 27) and additional
+      seeds.
