@@ -60,7 +60,7 @@ def render_tables(results: Path, destination: Path):
     header = r'Dataset ($n$) & Pose source & ROM ($^\circ$) & Speed P95 ($^\circ$/s) & Log jerk'
     counts = '; '.join(f"{DATASETS[d]} {s['native_cycles']}/{s['physical_cycles']}" for d,s in summaries.items())
     (destination/'native_measurement_main.tex').write_text(_table(
-        'Native-time validation of the cohort descriptors: subject-mean absolute error [95\\% subject-bootstrap CI]. '
+        'Native-time error of the cohort descriptors: subject-mean absolute error [95\\% subject-bootstrap CI]. '
         'Each physical cycle is counted once; all four sources share valid trunk frames and cycles. '
         'Numbers in parentheses are subjects; eligible/available cycles: '+counts+'. '
         'Private values are agreement with the two-view reference. ROM is Q95--Q05; speed is P95, not a maximum; '
