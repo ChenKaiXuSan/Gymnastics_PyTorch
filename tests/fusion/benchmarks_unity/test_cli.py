@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from common.paths import UNITY_BENCHMARK_ROOT
 import os
 from pathlib import Path
@@ -50,6 +52,7 @@ def test_unified_cli_exposes_all_unity_stages() -> None:
         assert stage in nested.stdout
 
 
+@pytest.mark.usefixtures("unity_dataset")
 def test_inspect_reports_real_dataset_inventory() -> None:
     result = _run(
         "benchmark-unity",
@@ -65,6 +68,7 @@ def test_inspect_reports_real_dataset_inventory() -> None:
     assert "evaluation_sequences: 3" in result.stdout
 
 
+@pytest.mark.usefixtures("unity_dataset")
 def test_oracle_triangulation_stage_writes_three_sequences(
     tmp_path: Path,
 ) -> None:

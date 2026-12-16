@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from common.paths import UNITY_BENCHMARK_ROOT
 from pathlib import Path
 
@@ -15,6 +17,8 @@ from fusion.benchmarks.unity.geometry import (
 from fusion.benchmarks.unity.mapping import map_mhr70_to_unity
 from fusion.benchmarks.unity.schema import UnityBenchmark
 
+
+pytestmark = pytest.mark.usefixtures("unity_dataset")
 
 UNITY_ROOT = UNITY_BENCHMARK_ROOT
 

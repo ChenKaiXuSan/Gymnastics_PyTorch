@@ -1,5 +1,14 @@
 # Laboratory validation: results (2026-12-15)
 
+> **16 December update.** The [revised evaluation commands](../../README.md#reproducing-the-revised-tables)
+> supersede the reference-supervised row and the private-fold component
+> ablations below. With the reliability head disabled, the supervised model
+> scores 17.3 ± 2.9 mm against ten cameras and 22.0 ± 3.2 mm against the
+> same-source reference. With validation-selected private weights, the
+> level-2 removal effects for motion with FiLM, FiLM alone and cross-view
+> attention are +0.55, +0.63 and +0.73 mm. The original results follow for
+> comparison.
+
 Results of the analysis frozen in
 [`lab_validation_protocol_2026-12-14.md`](lab_validation_protocol_2026-12-14.md)
 on the laboratory recording `lab_20261204_torso_rotation`: five participants,
@@ -440,7 +449,7 @@ for P in pose_only no_film no_cross_view no_long_motion no_short_motion no_phase
   qsub -l elapstim_req=00:30:00 -v VARIANT=ablation_$P pegasus/benchmark_lab_loso_qsub.sh
   python -m fusion external-published corruption --dataset lab --run $RUNS/lab_v1_2_${P}_loso_seed0 --levels 0,1,2 --variants model --device cpu
   ln -sfn gymnastics_v1_2_${P}_5fold_seed0 $RUNS/lab_transfer_gymnastics_v1_2_${P}_5fold_seed0
-  python -m fusion external-published corruption --dataset lab --run $RUNS/lab_transfer_gymnastics_v1_2_${P}_5fold_seed0 --folds-dir src/configs/fusion/folds/lab_transfer --levels 0,1,2 --variants model --device cpu
+  python -m fusion external-published corruption --dataset lab --run $RUNS/lab_transfer_gymnastics_v1_2_${P}_5fold_seed0 --folds-dir src/configs/fusion/folds/lab_transfer --checkpoint best --levels 0,0.5,1,2 --variants model --device cpu
 done   # the second line after the job of the first has finished
 python -m fusion benchmark-lab ablation       # local/runs/lab_validation/results/ablation
 python -m fusion benchmark-lab paper-tables   # tables/lab_ablation_rows.tex and the cells of Table 3 in lab_numbers.json

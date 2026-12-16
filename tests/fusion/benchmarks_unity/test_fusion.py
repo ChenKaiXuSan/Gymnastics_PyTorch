@@ -81,6 +81,7 @@ def _write_camera_cache(root, camera_id: str, sample_ids: list[int], points) -> 
         )
 
 
+@pytest.mark.usefixtures("unity_dataset")
 def test_runs_deterministic_adapter_and_saves_sequence(tmp_path) -> None:
     full = load_unity_benchmark(
         str(UNITY_BENCHMARK_ROOT)
@@ -131,6 +132,7 @@ def test_builds_zero_offset_rotation_aware_trial_without_unity_gt() -> None:
     assert "gt" not in repr(dict(trial.source_metadata)).lower()
 
 
+@pytest.mark.usefixtures("unity_a4")
 def test_loads_existing_rotation_checkpoint_metadata() -> None:
     checkpoint = (
         "local/runs/fuse_rotation_aware/runs/"
@@ -149,6 +151,7 @@ def test_loads_existing_rotation_checkpoint_metadata() -> None:
     assert len(loaded.checkpoint_sha256) == 64
 
 
+@pytest.mark.usefixtures("unity_dataset", "unity_a4")
 def test_runs_existing_rotation_checkpoint_zero_shot(tmp_path) -> None:
     full = load_unity_benchmark(
         str(UNITY_BENCHMARK_ROOT)

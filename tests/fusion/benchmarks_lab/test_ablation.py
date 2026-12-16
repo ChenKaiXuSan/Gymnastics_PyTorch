@@ -25,7 +25,7 @@ def test_collect_pairs_every_ablation_with_the_full_model_of_its_weights(tmp_pat
         _write(tmp_path, full, level, "model", [{"9001": base}, {"9002": base + 2.0}])
         _write(tmp_path, full, level, "rule", [{"9001": base + level}, {"9002": base + 2.0 + level}])
         _write(tmp_path, pattern.format(preset="no_film"), level, "model", [{"9001": base + 0.5 * level}, {"9002": base + 2.0 - 0.1}])
-    result = ablation.collect(root=tmp_path)
+    result = ablation.collect(root=tmp_path, allow_partial=True)
     assert list(result["sets"]) == ["loso"]  # the private-fold set has no files and is left out
     block = result["sets"]["loso"]
     assert [row["row"] for row in block["rows"]] == ["Residual", "FiLM conditioning"]  # ablations without files are skipped
@@ -47,7 +47,7 @@ def test_collect_pairs_every_ablation_with_the_full_model_of_its_weights(tmp_pat
 def test_a_set_without_its_full_model_is_left_out(tmp_path):
     _, _, pattern = ablation.SETS["transfer"]
     _write(tmp_path, pattern.format(preset="no_phase"), 0.0, "model", [{"9001": 22.0}])
-    assert ablation.collect(root=tmp_path)["sets"] == {}
+    assert ablation.collect(root=tmp_path, allow_partial=True)["sets"] == {}
 
 
 def test_private_transfer_uses_validation_weights_without_overwriting_auto(tmp_path, monkeypatch):
@@ -67,3 +67,24 @@ def test_private_transfer_uses_validation_weights_without_overwriting_auto(tmp_p
     target = auto.parent / ablation.SETS["transfer"][2].format(preset="no_film")
     assert not auto.exists()
     assert json.loads((target / "level_2_model.json").read_text())["method"]["checkpoint"] == "best"
+
+
+def test_publication_requires_all_sweeps(tmp_path):
+    with pytest.raises(FileNotFoundError) as missing:
+        ablation.collect(root=tmp_path)
+    assert "level_0_rule.json" in str(missing.value)
+    assert "no_phase_5fold_seed0_best" in str(missing.value)
+    folds = [{subject: 20.0} for subject in ablation.PARTICIPANTS]
+    for _, full, pattern in ablation.SETS.values():
+        for level in ablation.LEVELS:
+            for variant in ("model", "rule"):
+                _write(tmp_path, full, level, variant, folds)
+            for preset in ablation.ROWS:
+                _write(tmp_path, pattern.format(preset=preset), level, "model", folds)
+    result = ablation.collect(root=tmp_path)
+    result["sets"]["transfer"]["rows"].pop()
+    with pytest.raises(ValueError, match="transfer"):
+        ablation.validate_summary(result)
+    _write(tmp_path, full, 1, "rule", folds[:-1])
+    with pytest.raises(ValueError, match="five paired"):
+        ablation.collect(root=tmp_path)

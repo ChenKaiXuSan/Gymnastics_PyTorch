@@ -60,7 +60,7 @@ Neither cluster environment has the package installed, so set
 
 ### Third-party checkouts
 
-All upstream source is referenced, never copied into the package:
+Most upstream repositories are pinned as submodules. Vendored components and local adapters are tracked here.
 
 | Path | Contents |
 |---|---|
@@ -138,7 +138,7 @@ the manuscript package, which is kept outside this repository.
 | Table 4, SI Tables S10–S12 (descriptors at native time) | `python -m fusion external-published analysis --what native-measurement` and `fusion.analysis.native_measurement_report.render_tables` | [FreeMan time scale](#freeman-descriptors) |
 | Laboratory validation, Tables 2 and 4, SI Tables S13–S17 | `python -m fusion benchmark-lab {sam3d,cycles,reference,predict,evaluate,analysis,loso,robustness,ablation,paper-tables}` | [Protocol](docs/research/lab_validation_protocol_2026-12-14.md), [original results](docs/research/lab_validation_results_2026-12-15.md), [revised supervised run](#laboratory-reference-supervision) |
 | SI Table S18 (two-view reference) | `python -m fusion external-published pseudo-reference` (FreeMan, Fit3D); laboratory: `python -m fusion benchmark-lab analysis bridge` | |
-| Cohort section, Fig. 4, SI Tables S19 and S20 | `python -m fusion.analysis.cohort_cycle.model_export`, `python -m fusion cohort-cycle features`, `python -m fusion cohort-cycle analyze --primary-source ours`, then `python -m fusion.analysis.cohort_cycle.within_person_report` and `python -m fusion.analysis.cohort_cycle.assessment_report` (each again with `tables` for the table rows) | |
+| Cohort section, Fig. 4, SI Tables S19 and S20 | Export the test folds, extract features for four pose sources and fit the cohort models. | [Cohort commands](#cohort-analysis) |
 
 `python -m fusion.analysis.cohort_cycle.layout_sensitivity` refits the cohort
 comparison by side-camera layout; it is a post-hoc check that the manuscript
@@ -153,7 +153,14 @@ The commands below implement the [16 December 2026 corrections](docs/research/pr
 They supersede the transfer commands and reference-supervised results in the
 original laboratory report. Run them from the repository root with the data,
 folds and trained models available locally. The examples use the sweep names
-from the study.
+from the study. The private and FreeMan full models used the historical
+`archive/equal_reliability` preset (the reliability head is disabled).
+To train them on Pegasus under those names, use:
+
+```bash
+SWEEP=gymnastics_v1_1_equal_reliability_5fold_seed0 bash pegasus/submit_fusion_5fold.sh gymnastics archive/equal_reliability
+SWEEP=freeman_rep_v1_1_equal_reliability_5fold_seed0 bash pegasus/submit_fusion_5fold.sh freeman_all40 archive/equal_reliability
+```
 
 #### FreeMan descriptors
 
@@ -170,9 +177,14 @@ python -m fusion external-published analysis --dataset freeman \
 
 #### Module ablations
 
-For Table 3 and Table S7, select the checkpoint with the lowest validation
-loss in each private fold. The default `auto` selects `final.ckpt` when
-available. Use the same private weights for transfer to the five laboratory
+For Table 3 and Table S7, `auto` selects the lowest validation loss for
+the private full model, its six ablations, single-view retrainings and
+laboratory transfer aliases under the study's standard sweep names. Use
+`--checkpoint best` explicitly for renamed private runs. For FreeMan, Fit3D
+and laboratory leave-one-participant-out models, `auto` selects `final.ckpt`
+when available. Explicit `--checkpoint final` always selects the last epoch.
+The six ablations below specify `best` to produce the required `_best`
+directories. Keep the full-model sweep on `auto` for its unsuffixed directory. Use the same private weights for transfer to the five laboratory
 participants. The symlink gives each transfer sweep its own output directory.
 
 ```bash
@@ -200,11 +212,12 @@ At level 2, removing the motion branches with FiLM, FiLM alone or cross-view
 attention increases mean error by 0.58, 0.54 and 0.43 mm on the private
 recordings and by 0.55, 0.63 and 0.73 mm on transfer to the laboratory.
 
-For the separately trained
-laboratory leave-one-participant-out ablations, keep the default `auto`
+For the separately trained laboratory leave-one-participant-out ablations, keep the default `auto`
 and the original run names. Once the full-model and ablation sweeps for both
 sets of weights are present, run `python -m fusion benchmark-lab ablation`
-to collect the two laboratory sections of Table S7.
+to collect the two laboratory sections of Table S7. Missing inputs stop the
+collection before any output is written. The residual and six component
+rows each require all five paired participants at levels 0, 1 and 2.
 
 #### Laboratory reference supervision
 
@@ -225,6 +238,37 @@ python -m fusion external-published model --dataset lab --run "$run" --checkpoin
 The five-fold PA-MPJPE is 17.3 ± 2.9 mm against the ten-camera reference.
 The 22.0 ± 3.2 mm error against the two-view reference measures consistency
 with a reference derived from the same recordings.
+
+#### Cohort analysis
+
+Run these stages from the repository root with `GYMNASTICS_DATA_ROOT` set
+to the private data directory. The cohort configuration uses `local/runs`
+by default. Set `GYMNASTICS_SHARED_RUN_ROOT` to override its shared input
+root. The study export needs a private CSV with `person_id` and `cohort`
+columns. The example uses the original mapping for labels only.
+
+```bash
+out=local/runs/cohort_cycle/v1_2
+python -m fusion.analysis.cohort_cycle.model_export \
+  --run local/runs/cycle_aware/gymnastics_v1_1_equal_reliability_5fold_seed0 \
+  --cohorts local/runs/cohort_cycle/oof_seed0/oof_provenance.csv --output "$out"
+for source in fused face side deterministic; do
+  python -m fusion cohort-cycle features --publication-root "$out/publication" \
+    --pose-source "$source" --deterministic-root "$out/deterministic" \
+    --output-root "$out/features_$source"
+done
+python -m fusion cohort-cycle analyze --primary-source ours \
+  --feature-root "$out/features_fused" --output-root "$out/statistics" \
+  --sensitivity-feature "face=$out/features_face" --sensitivity-feature "side=$out/features_side" \
+  --sensitivity-feature "deterministic=$out/features_deterministic"
+python -m fusion.analysis.cohort_cycle.within_person_report
+python -m fusion.analysis.cohort_cycle.within_person_report tables
+```
+
+The measurement check for Table S20 also needs the private native-time
+results at `local/runs/paper_revision/scientific_reports_20261031/gymnastics/native_measurement/cycles.csv`.
+With those results in place, run `python -m fusion.analysis.cohort_cycle.assessment_report`
+and repeat with `tables` to generate the table rows.
 
 ## Data and local assets
 
@@ -460,6 +504,9 @@ the residual is the closed-form rule. The long-term context is
 python -m pytest -q
 python -m compileall -q src
 ```
+
+Unity integration tests skip when their local dataset, prediction cache
+or archived weights are absent. Synthetic tests still run.
 
 Additional workflow documentation:
 

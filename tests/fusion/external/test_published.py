@@ -307,3 +307,24 @@ def test_failure_strata_detects_swaps_and_flipped_limbs():
     assert labels["lr_swap"].count("face") == 8 and labels["gross_limb"].count("face") == 10
     rows = {(r["stratum"], r["level"]): r for r in summarise(records)}
     assert rows[("lr_swap", "none")]["diff_mm"] > 0 and rows[("view_ratio", "> 2x")]["frames"] > 0
+
+
+def test_private_study_selects_validation_weights_even_after_retraining(tmp_path):
+    import pytest
+    from fusion.external.published.model_rows import fold_checkpoint
+
+    for name in ("gymnastics_v1_1_equal_reliability_5fold_seed0", "gymnastics_v1_2_5fold_seed0",
+                 "lab_transfer_gymnastics_v1_2_no_film_5fold_seed0", "lab_v1_2_refsup_loso_seed0",
+                 "freeman_rep_v1_1_equal_reliability_5fold_seed0", "fit3d_v1_2_5fold_seed0"):
+        run = tmp_path / name
+        folder = run / "fold_01/checkpoints"
+        folder.mkdir(parents=True)
+        final = folder / "final.ckpt"
+        final.touch()
+        best = folder / "epoch045-val_total0.0312.ckpt"
+        best.touch()
+        assert fold_checkpoint(run, "fold_01") == (best if "gymnastics" in name else final)
+        assert fold_checkpoint(run, "fold_01", which="final") == final
+        (folder / "epoch047-val_total0.0362.ckpt").touch()
+        with pytest.raises(ValueError, match="multiple monitored"):
+            fold_checkpoint(run, "fold_01", which="best")

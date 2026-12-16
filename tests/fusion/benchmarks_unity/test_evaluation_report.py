@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from common.paths import UNITY_BENCHMARK_ROOT
 from pathlib import Path
 
@@ -130,6 +132,7 @@ def test_evaluation_reports_millimetres_and_report_separates_diagnostics(
     assert "Diagnostic Methods" in text
 
 
+@pytest.mark.usefixtures("unity_dataset")
 def test_converts_mhr70_candidate_and_builds_matching_reference() -> None:
     benchmark = load_unity_benchmark(
         str(UNITY_BENCHMARK_ROOT)

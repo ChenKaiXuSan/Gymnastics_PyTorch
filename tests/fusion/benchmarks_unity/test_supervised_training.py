@@ -44,7 +44,7 @@ SKELETON_PATH = Path("src/configs/shared/skeleton_mhr70.yaml")
 
 
 @pytest.fixture(scope="module")
-def training_sequence():
+def training_sequence(unity_predictions):
     benchmark = load_unity_benchmark(
         UNITY_ROOT,
         sequence_ids=("continuous_left_060_r00",),
@@ -227,6 +227,7 @@ def test_run_rejects_source_checkpoint_ablation_mismatch(
         )
 
 
+@pytest.mark.usefixtures("unity_predictions")
 def test_finetuned_inference_writes_only_heldout_and_static_sequences(
     tmp_path: Path,
 ) -> None:

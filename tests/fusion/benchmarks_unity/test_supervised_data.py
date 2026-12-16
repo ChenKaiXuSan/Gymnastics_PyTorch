@@ -47,6 +47,7 @@ def _real_sequences():
     )
 
 
+@pytest.mark.usefixtures("unity_predictions")
 def test_real_unity_fold_has_no_sample_or_sequence_leakage() -> None:
     sequences = _real_sequences()
     fold = UNITY_SUPERVISED_FOLDS["left_to_right"]
@@ -60,6 +61,7 @@ def test_real_unity_fold_has_no_sample_or_sequence_leakage() -> None:
     assert not set(train.sample_ids) & set(static.sample_ids)
 
 
+@pytest.mark.usefixtures("unity_predictions")
 def test_fold_audit_rejects_sample_leakage() -> None:
     sequences = _real_sequences()
     fold = UNITY_SUPERVISED_FOLDS["left_to_right"]
@@ -72,6 +74,7 @@ def test_fold_audit_rejects_sample_leakage() -> None:
         audit_fold_isolation(fold, train, leaked_test, static)
 
 
+@pytest.mark.usefixtures("unity_dataset")
 def test_sequence_filtered_loader_materializes_only_training_direction() -> None:
     benchmark = load_unity_benchmark(
         UNITY_ROOT,
@@ -84,6 +87,7 @@ def test_sequence_filtered_loader_materializes_only_training_direction() -> None
     } == {"continuous_left_060_r00"}
 
 
+@pytest.mark.usefixtures("unity_predictions")
 def test_supervised_windows_align_gt_with_global_frame_indices() -> None:
     sequences = _real_sequences()
     train, _, _ = select_supervised_fold(
@@ -103,6 +107,7 @@ def test_supervised_windows_align_gt_with_global_frame_indices() -> None:
     assert first["training_sequence_id"] == train.sequence_id
 
 
+@pytest.mark.usefixtures("unity_predictions")
 def test_supervised_windows_mask_padded_targets_and_sample_ids() -> None:
     static = _real_sequences()["static_sweep"]
     dataset = UnitySupervisedWindowDataset(

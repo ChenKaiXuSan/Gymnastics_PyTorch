@@ -57,9 +57,39 @@ def level_errors(run: str, level: float, variant: str = "model", *, root: Path =
     return participant_errors(json.loads(path.read_text(encoding="utf-8"))) if path.exists() else None
 
 
-def collect(*, root: Path = PUBLISHED, levels: Sequence[float] = LEVELS) -> dict[str, Any]:
+def validate_summary(result: Mapping[str, Any], levels: Sequence[float] = LEVELS) -> None:
+    """Reject incomplete or stale summaries before exporting either language."""
+    expected = {RESIDUAL, *ROWS.values()}
+    for key, (_, full_run, pattern) in SETS.items():
+        block = result["sets"].get(key, {})
+        rows = block.get("rows", [])
+        if {row["row"] for row in rows} != expected or len(rows) != len(expected):
+            raise ValueError(f"{key}: expected the residual and all six ablations")
+        for row in rows:
+            run = full_run if row["row"] == RESIDUAL else pattern.format(preset=row["preset"])
+            if row["run"] != run:
+                raise ValueError(f"{key}: expected {run}, got {row['run']}")
+            for level in levels:
+                diff = row["levels"].get(f"{level:g}", {}).get("difference")
+                if not diff or set(diff["values"]) != set(PARTICIPANTS):
+                    raise ValueError(f"{run} level {level:g}: expected all five paired participants")
+
+
+def collect(*, root: Path = PUBLISHED, levels: Sequence[float] = LEVELS, allow_partial: bool = False) -> dict[str, Any]:
     """Both sets of weights: the full model per level and one paired difference per row and level."""
     result: dict[str, Any] = {"levels": list(levels), "difference": "ablation minus full model (mm); positive = the component helps", "sets": {}}
+    missing = []
+    if not allow_partial:
+        for _, full_run, pattern in SETS.values():
+            runs = [(full_run, "model"), (full_run, "rule")]
+            runs.extend((pattern.format(preset=p), "model") for p in ROWS)
+            for run, variant in runs:
+                for level in levels:
+                    path = root / "corruption" / run / f"level_{level:g}_{variant}.json"
+                    if not path.is_file():
+                        missing.append(str(path))
+        if missing:
+            raise FileNotFoundError("Missing ablation inputs:\n" + "\n".join(missing))
     for key, (label, full_run, pattern) in SETS.items():
         full = {level: level_errors(full_run, level, root=root) for level in levels}
         if any(errors is None for errors in full.values()):
@@ -74,6 +104,8 @@ def collect(*, root: Path = PUBLISHED, levels: Sequence[float] = LEVELS) -> dict
             block["rows"].append({"row": row, "preset": preset, "run": run, "levels": {
                 f"{level:g}": {"mean_mm": float(np.mean(list(removed[level].values()))), "difference": paired_difference(removed[level], full[level])} for level in levels}})
         result["sets"][key] = block
+    if not allow_partial:
+        validate_summary(result, levels)
     return result
 
 

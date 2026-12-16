@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from common.paths import UNITY_BENCHMARK_ROOT
 from pathlib import Path
 
@@ -13,6 +15,8 @@ from fusion.benchmarks.unity.camera_guided_data import (
 from fusion.benchmarks.unity.dataset import load_unity_benchmark
 from fusion.benchmarks.unity.supervised_data import UNITY_SUPERVISED_FOLDS
 
+
+pytestmark = pytest.mark.usefixtures("unity_predictions")
 
 UNITY_ROOT = UNITY_BENCHMARK_ROOT
 SAM3D_ROOT = Path("local/runs/unity_benchmark/sam3d")

@@ -32,6 +32,7 @@ import numpy as np
 from common.paths import PROJECT_ROOT
 
 from . import report
+from .ablation import validate_summary
 from .takes import TAKES
 
 #: Phrases of the tables in Chinese (method, dataset and statistic names stay in English).
@@ -174,11 +175,11 @@ def measurement_table(source: Path, native: dict, zh: bool) -> str:
     text = source.read_text(encoding="utf-8")
     cycles = int(native["cycles"])
     if zh:
-        counts, note = f"；实验室 {cycles}/{cycles}", "实验室各行为留一参与者训练的模型相对独立十相机参考的误差，方括号内为五名参与者的取值范围。"
+        counts, note = f"；实验室 {cycles}/{cycles}", "FreeMan 的 37 人中有 1 人没有合格周期。实验室各行为留一参与者训练的模型相对独立十相机参考的误差，方括号内为五名参与者的取值范围。"
         anchor, end = "Fit3D 1496/1526", "未假设任何等价性或临床容差。}"
         title, lab_title = "[95\\% 受试者 bootstrap CI]。}", "[95\\% 受试者 bootstrap CI；实验室为范围]。}"
     else:
-        counts, note = f"; Laboratory {cycles}/{cycles}", " Laboratory rows are errors against the independent ten-camera reference with the leave-one-participant-out models; their brackets give the range over the five participants."
+        counts, note = f"; Laboratory {cycles}/{cycles}", " One of the 37 FreeMan participants had no eligible cycles. Laboratory rows are errors against the independent ten-camera reference with the leave-one-participant-out models; their brackets give the range over the five participants."
         anchor, end = "Fit3D 1496/1526", "No equivalence or clinical tolerance is assumed.}"
         title, lab_title = "[95\\% subject-bootstrap CI].}", "[95\\% subject-bootstrap CI; laboratory: range].}"
     if text.count(anchor) != 1 or text.count(end) != 1 or text.count(title) != 1 or text.count("\\bottomrule") != 1:
@@ -419,6 +420,9 @@ def write_tables(paper: Path, output: Path, transfer_root: Path) -> dict[str, An
     estimation, sensitivity = report._load(transfer_root / "results" / "sync_estimation" / "summary.json"), report._load(output / "results" / "sync_sensitivity" / "summary.json")
     robustness = report._load(transfer_root / "results" / "robustness" / "summary.json")
     ablation = report._load(transfer_root / "results" / "ablation" / "summary.json")
+    if ablation is None:
+        raise FileNotFoundError("Run benchmark-lab ablation before generating the manuscript tables")
+    validate_summary(ablation)
     alpha = alpha_curves()
     cells = main_cells(loso)
     missing = [key for key in POSE_ROWS if key not in cells]
@@ -447,8 +451,7 @@ def write_tables(paper: Path, output: Path, transfer_root: Path) -> dict[str, An
             files["lab_robustness_sweep.tex"], files["lab_robustness_failures.tex"] = robustness_tables(robustness, zh)
         if alpha:
             files["lab_alpha.tex"] = alpha_table(alpha, zh)
-        if ablation and ablation.get("sets"):
-            files["lab_ablation_rows.tex"] = ablation_rows(ablation, zh)
+        files["lab_ablation_rows.tex"] = ablation_rows(ablation, zh)
         for name, text in files.items():
             (folder / name).write_text(text, encoding="utf-8")
         print(f"[lab/paper-tables] {len(files)} tables -> {folder}", flush=True)
@@ -458,9 +461,8 @@ def write_tables(paper: Path, output: Path, transfer_root: Path) -> dict[str, An
         facts["robustness"] = robustness
     if alpha:
         facts["alpha_curves"] = alpha
-    if ablation and "loso" in ablation.get("sets", {}):
-        facts["ablation"] = ablation
-        facts["ablation_table_cells"] = ablation_cells(ablation)
+    facts["ablation"] = ablation
+    facts["ablation_table_cells"] = ablation_cells(ablation)
     facts["sources"] = {"pose": str((transfer_root / "results" / "loso" / "summary.json").relative_to(PROJECT_ROOT)), "descriptors": str((output / "results" / "field" / "summary.json").relative_to(PROJECT_ROOT))}
     target = paper / "scientific_report_initial" / "tables" / "lab_numbers.json"
     target.write_text(json.dumps(facts, indent=2, default=float) + "\n", encoding="utf-8")

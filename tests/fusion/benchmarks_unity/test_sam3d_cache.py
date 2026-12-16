@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from common.paths import UNITY_BENCHMARK_ROOT
 from pathlib import Path
 
@@ -64,6 +66,7 @@ class FallbackEstimator:
         ]
 
 
+@pytest.mark.usefixtures("unity_dataset")
 def test_inference_loads_estimator_once_and_resumes(tmp_path: Path) -> None:
     benchmark = load_unity_benchmark(UNITY_ROOT)
     factory = Factory()
@@ -98,6 +101,7 @@ def test_inference_loads_estimator_once_and_resumes(tmp_path: Path) -> None:
     assert cached.valid_2d.all()
 
 
+@pytest.mark.usefixtures("unity_dataset")
 def test_detection_failure_is_explicit_and_keeps_frame_position(
     tmp_path: Path,
 ) -> None:
@@ -122,6 +126,7 @@ def test_detection_failure_is_explicit_and_keeps_frame_position(
     assert cached.failures == {0: "no_person_detected"}
 
 
+@pytest.mark.usefixtures("unity_dataset")
 def test_detection_failure_retries_with_gt_independent_fixed_bbox(
     tmp_path: Path,
 ) -> None:

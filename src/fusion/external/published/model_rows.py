@@ -11,15 +11,10 @@ the table comes out of the same code path.
     python -m fusion external-published model --dataset gymnastics \
         --run local/runs/cycle_aware/gymnastics_v1_1_5fold_seed0 [--joints comparison12]
 
-``--checkpoint auto`` (default) scores the weights the sweep reports:
-``run_fold`` calls ``trainer.test`` on the module in memory, i.e. the last
-epoch, which runs since 2026-09-23 save as ``final.ckpt``. ``last.ckpt`` is
-NOT those weights -- Lightning refreshes it only on a monitored save, so it is
-the best ``val/total`` checkpoint (see
-``docs/research/checkpoint_reproducibility_2026-09-23.md``). ``auto`` falls
-back to ``last.ckpt`` for older runs without ``final.ckpt``; that is exact
-only when validation improved to the end (true for the label-free runs, best
-epoch 44-49 of 50) and the summary records which file was used.
+For the study's private five-fold runs and their laboratory transfer
+aliases, ``auto`` uses the checkpoint with minimum validation loss. Other
+runs use ``final.ckpt`` (last epoch) or, for older runs, ``last.ckpt``.
+The summary records the actual filename used in each fold.
 ``--checkpoint final|last|best`` forces one.
 """
 
@@ -36,18 +31,33 @@ from common.paths import PROJECT_ROOT
 CHECKPOINT_CHOICES = ("auto", "final", "last", "best")
 
 
+def private_study_run(run_dir: Path) -> bool:
+    """Recognise the manuscript sweeps even when the transfer alias is a symlink."""
+    name = Path(run_dir).name.removeprefix("lab_transfer_")
+    return name in {
+        "gymnastics_v1_1_equal_reliability_5fold_seed0",
+        "gymnastics_archive_equal_reliability_5fold_seed0",
+        "gymnastics_v1_2_5fold_seed0",
+    } or name in {
+        f"gymnastics_v1_2_{preset}_5fold_seed0"
+        for preset in ("pose_only", "no_film", "no_cross_view", "no_long_motion",
+                       "no_short_motion", "no_phase", "only_a", "only_b")
+    }
+
+
 def fold_checkpoint(run_dir: Path, fold: str, *, which: str = "auto") -> Path:
     """The fold's checkpoint (see the module docstring for what each file holds).
 
-    ``auto``: ``final.ckpt`` (the reported last-epoch weights) when present,
-    else ``last.ckpt``; ``final`` / ``last``: that file; ``best``: the
-    monitored ``epochNNN-val_total*.ckpt``.
+    Explicit choices override the study defaults. The training callback
+    retains one monitored checkpoint (save_top_k=1).
     """
     if which not in CHECKPOINT_CHOICES:
         raise ValueError(f"checkpoint must be one of {CHECKPOINT_CHOICES}")
     directory = Path(run_dir) / fold / "checkpoints"
     if not directory.is_dir():
         raise FileNotFoundError(f"no checkpoints for {fold} in {run_dir}")
+    if which == "auto" and private_study_run(run_dir):
+        which = "best"
     if which == "auto":
         which = "final" if (directory / "final.ckpt").is_file() else "last"
     if which == "final":
@@ -65,7 +75,9 @@ def fold_checkpoint(run_dir: Path, fold: str, *, which: str = "auto") -> Path:
     candidates = sorted(directory.glob("epoch*-val_total*.ckpt"))
     if not candidates:
         raise FileNotFoundError(f"no monitored checkpoint in {directory}")
-    return candidates[-1]
+    if len(candidates) != 1:
+        raise ValueError(f"multiple monitored checkpoints in {directory}, expected save_top_k=1")
+    return candidates[0]
 
 
 def load_module(checkpoint: Path, device: str = "cuda"):
