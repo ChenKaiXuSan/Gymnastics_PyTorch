@@ -106,14 +106,14 @@ python -m fusion analyze
 python -m pseudo_gt calibrate
 ```
 
-Configuration is grouped by domain under `configs/`.
+Configuration is grouped by domain under `src/configs/`.
 
 ## Reproducing the Scientific Reports manuscript
 
 The manuscript *Markerless field assessment of trunk rotation from two
-uncalibrated cameras* (submitted to Scientific Reports) reports the
-cycle-aware model v1.2 under one protocol: five subject-disjoint folds per
-dataset (`src/configs/fusion/folds/{gymnastics,freeman_all40,fit3d}`), seed 0,
+uncalibrated cameras* evaluates the cycle-aware model v1.2 on five
+subject-disjoint folds per dataset
+(`src/configs/fusion/folds/{gymnastics,freeman_all40,fit3d}`), seed 0,
 50 epochs, phase-normalised two-cycle windows, and per-frame Procrustes-aligned
 error (PA-MPJPE) on the 12 joints that every compared method predicts. Every
 published method is retrained on each fold; no zero-shot result enters the
@@ -128,15 +128,15 @@ the manuscript package, which is kept outside this repository.
 
 | Manuscript item | Entry point | Details |
 |---|---|---|
-| Fusion model on every dataset | `python -m fusion train data=<dataset> data.fold_json=src/configs/fusion/folds/<folds>/fold_0N.json`; on the cluster `bash pegasus/submit_fusion_5fold.sh <dataset>` | [Cycle-aware fusion](docs/cycle_aware_fusion.md) |
+| Fusion model on the field and public datasets | `python -m fusion train data=<dataset> data.fold_json=src/configs/fusion/folds/<folds>/fold_0N.json`. On Pegasus use `bash pegasus/submit_fusion_5fold.sh <folds>` with `gymnastics`, `freeman_all40` or `fit3d`. | [Cycle-aware fusion](docs/cycle_aware_fusion.md) |
 | Table 2, published methods; SI Tables S1, S3, S4 | `python -m fusion external-published {canonpose,metapose,mhformer,videopose3d-trained,mdvpose} --dataset ...`; our checkpoints through the same evaluator: `external-published model`; paired statistics: `external-published compare`; cost: `external-published cost` | [Strict external baselines](docs/research/strict_external_baselines_2026-09-21.md) |
 | Table 2, classical fusion rules | `python -m fusion deterministic-protocol` | |
 | Table 2, same-view rows; SI Tables S8, S9, S21–S23 | `python -m fusion same-view evaluate ...`, then `python -m fusion same-view report` | [Same-view protocol](docs/research/same_view_protocol_2026-12-14.md) |
 | Fig. 2a, SI Table S5 (optical-axis discount) | `python -m fusion external-published alpha` | |
-| Fig. 2b, Table 3, SI Table S7 (corruption, module ablations) | ablation presets via `python -m fusion train experiment=<preset>` (see Ablation studies), then `python -m fusion external-published corruption` on each finished run | |
+| Fig. 2b, Table 3, SI Table S7 (corruption, module ablations) | Train the [ablation presets](#ablation-studies), then run `python -m fusion external-published corruption`. Use `--checkpoint best` for the six private ablations and their laboratory transfer runs. | [Checkpoint selection](#module-ablations) |
 | Fig. 2c, SI Table S6 (real failures, strata) | `python -m fusion external-published analysis --what strata,failures` | |
-| Table 4, SI Tables S10–S12 (descriptors at native time) | `python -m fusion external-published analysis --what native-measurement`; tables from `fusion.analysis.native_measurement_report.render_tables` | |
-| Laboratory validation: laboratory rows of Tables 2 and 4, SI Tables S13–S17 | `python -m fusion benchmark-lab {sam3d,cycles,reference,predict,evaluate,analysis,loso,robustness,ablation,paper-tables}` | [Protocol](docs/research/lab_validation_protocol_2026-12-14.md), [results](docs/research/lab_validation_results_2026-12-15.md) |
+| Table 4, SI Tables S10–S12 (descriptors at native time) | `python -m fusion external-published analysis --what native-measurement` and `fusion.analysis.native_measurement_report.render_tables` | [FreeMan time scale](#freeman-descriptors) |
+| Laboratory validation, Tables 2 and 4, SI Tables S13–S17 | `python -m fusion benchmark-lab {sam3d,cycles,reference,predict,evaluate,analysis,loso,robustness,ablation,paper-tables}` | [Protocol](docs/research/lab_validation_protocol_2026-12-14.md), [original results](docs/research/lab_validation_results_2026-12-15.md), [revised supervised run](#laboratory-reference-supervision) |
 | SI Table S18 (two-view reference) | `python -m fusion external-published pseudo-reference` (FreeMan, Fit3D); laboratory: `python -m fusion benchmark-lab analysis bridge` | |
 | Cohort section, Fig. 4, SI Tables S19 and S20 | `python -m fusion.analysis.cohort_cycle.model_export`, `python -m fusion cohort-cycle features`, `python -m fusion cohort-cycle analyze --primary-source ours`, then `python -m fusion.analysis.cohort_cycle.within_person_report` and `python -m fusion.analysis.cohort_cycle.assessment_report` (each again with `tables` for the table rows) | |
 
@@ -146,6 +146,85 @@ does not report.
 
 `python -m fusion.analysis.project_results` belongs to the archived 70-joint
 protocol of an earlier manuscript and does not reproduce these numbers.
+
+### Reproducing the revised tables
+
+The commands below implement the [16 December 2026 corrections](docs/research/presubmission_fixes_2026-12-16.md).
+They supersede the transfer commands and reference-supervised results in the
+original laboratory report. Run them from the repository root with the data,
+folds and trained models available locally. The examples use the sweep names
+from the study.
+
+#### FreeMan descriptors
+
+For Table 4 and Tables S10–S12, the FreeMan 30FPS subset uses a nominal
+30 Hz clock for descriptors after prediction and interpolation. Model inputs
+keep their original timestamps. The full model's mean absolute error for
+95th-percentile angular speed is 36.83°/s across 36 participants.
+
+```bash
+python -m fusion external-published analysis --dataset freeman \
+  --run local/runs/cycle_aware/freeman_rep_v1_1_equal_reliability_5fold_seed0 \
+  --what native-measurement --joints comparison12 --output-dir local/runs/sr_20261216/freeman
+```
+
+#### Module ablations
+
+For Table 3 and Table S7, select the checkpoint with the lowest validation
+loss in each private fold. The default `auto` selects `final.ckpt` when
+available. Use the same private weights for transfer to the five laboratory
+participants. The symlink gives each transfer sweep its own output directory.
+
+```bash
+(
+  set -eu
+  runs=local/runs/cycle_aware
+  for preset in pose_only no_film no_cross_view no_long_motion no_short_motion no_phase; do
+    run="gymnastics_v1_2_${preset}_5fold_seed0"
+    transfer="$runs/lab_transfer_$run"
+    if [ ! -e "$transfer" ]; then ln -s "$run" "$transfer"; fi
+    test "$transfer" -ef "$runs/$run"
+    python -m fusion external-published corruption --dataset gymnastics --run "$runs/$run" \
+      --checkpoint best --variants model --levels 0,0.5,1,2 --joints comparison12
+    python -m fusion external-published corruption --dataset lab --run "$transfer" \
+      --folds-dir src/configs/fusion/folds/lab_transfer \
+      --checkpoint best --variants model --levels 0,0.5,1,2 --joints comparison12
+  done
+)
+```
+
+These 12 sweeps produce 48 model summaries in
+`local/runs/external_published/corruption/<run>_best/`. Each
+`level_*_model.json` records the fold weights in `method.checkpoint_files`.
+At level 2, removing the motion branches with FiLM, FiLM alone or cross-view
+attention increases mean error by 0.58, 0.54 and 0.43 mm on the private
+recordings and by 0.55, 0.63 and 0.73 mm on transfer to the laboratory.
+
+For the separately trained
+laboratory leave-one-participant-out ablations, keep the default `auto`
+and the original run names. Once the full-model and ablation sweeps for both
+sets of weights are present, run `python -m fusion benchmark-lab ablation`
+to collect the two laboratory sections of Table S7.
+
+#### Laboratory reference supervision
+
+For Tables 2, S13 and S18, the `refsup` variant keeps the reliability head
+disabled and trains against the laboratory reference. It reads the private
+recipe from `local/runs/cycle_aware/gymnastics_v1_1_equal_reliability_5fold_seed0/fold_01/config.yaml`.
+On Pegasus, submit `qsub -v VARIANT=refsup pegasus/benchmark_lab_loso_qsub.sh`
+and wait for all five folds to finish. With both references prepared,
+score the final epoch (50) against each reference separately.
+
+```bash
+run=local/runs/cycle_aware/lab_v1_2_refsup_loso_seed0
+python -m fusion external-published model --dataset lab --run "$run" --checkpoint final --joints comparison12
+python -m fusion external-published model --dataset lab --run "$run" --checkpoint final --joints comparison12 \
+  --override data.options.reference_root=local/runs/lab_validation/comparators/reference_same_source/estimated
+```
+
+The five-fold PA-MPJPE is 17.3 ± 2.9 mm against the ten-camera reference.
+The 22.0 ± 3.2 mm error against the two-view reference measures consistency
+with a reference derived from the same recordings.
 
 ## Data and local assets
 
@@ -368,7 +447,7 @@ the residual is the closed-form rule. The long-term context is
 
 - `src/`: active project-owned Python code.
 - `tests/`: tests mirroring the active package.
-- `configs/`: runtime configuration grouped by domain.
+- `src/configs/`: runtime configuration grouped by domain.
 - `docs/`: current workflow, module, and runbook documentation.
 - `pegasus/`: NQSV job scripts for the cluster (one per stage family); see `pegasus/README.md`.
 - `paper/scientific_report_initial/`: the Scientific Reports submission package. `paper` is a
