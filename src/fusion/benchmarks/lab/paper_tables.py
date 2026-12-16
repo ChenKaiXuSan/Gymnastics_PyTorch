@@ -176,12 +176,15 @@ def measurement_table(source: Path, native: dict, zh: bool) -> str:
     if zh:
         counts, note = f"；实验室 {cycles}/{cycles}", "实验室各行为留一参与者训练的模型相对独立十相机参考的误差，方括号内为五名参与者的取值范围。"
         anchor, end = "Fit3D 1496/1526", "未假设任何等价性或临床容差。}"
+        title, lab_title = "[95\\% 受试者 bootstrap CI]。}", "[95\\% 受试者 bootstrap CI；实验室为范围]。}"
     else:
         counts, note = f"; Laboratory {cycles}/{cycles}", " Laboratory rows are errors against the independent ten-camera reference with the leave-one-participant-out models; their brackets give the range over the five participants."
         anchor, end = "Fit3D 1496/1526", "No equivalence or clinical tolerance is assumed.}"
-    if text.count(anchor) != 1 or text.count(end) != 1 or text.count("\\bottomrule") != 1:
+        title, lab_title = "[95\\% subject-bootstrap CI].}", "[95\\% subject-bootstrap CI; laboratory: range].}"
+    if text.count(anchor) != 1 or text.count(end) != 1 or text.count(title) != 1 or text.count("\\bottomrule") != 1:
         raise ValueError(f"{source}: the table no longer has the expected caption or rules")
-    text = text.replace(anchor, anchor + counts).replace(end, end[:-1] + note + "}")
+    # the title names the laboratory brackets too: they give the range over five participants, not a bootstrap CI
+    text = text.replace(title, lab_title).replace(anchor, anchor + counts).replace(end, end[:-1] + note + "}")
     return text.replace("\\bottomrule", "\n".join(["\\midrule", *measurement_block(native, zh), "\\bottomrule"]))
 
 

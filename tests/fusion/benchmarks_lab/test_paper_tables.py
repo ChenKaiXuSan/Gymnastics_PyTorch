@@ -40,13 +40,17 @@ def test_main_table_cells_and_same_view_rows(tmp_path):
 
 def test_measurement_table_gains_the_laboratory_block(tmp_path):
     source = tmp_path / "native_measurement_main.tex"
-    source.write_text("\\caption{Cycles: Fit3D 1496/1526. No equivalence or clinical tolerance is assumed.}\n\\begin{tabular}{llrrr}\nFit3D (8) & Full model & 1 & 2 & 3\\\\\n\\bottomrule\n\\end{tabular}\n", encoding="utf-8")
+    source.write_text("\\caption{\\textbf{Error [95\\% subject-bootstrap CI].} Cycles: Fit3D 1496/1526. No equivalence or clinical tolerance is assumed.}\n\\begin{tabular}{llrrr}\nFit3D (8) & Full model & 1 & 2 & 3\\\\\n\\bottomrule\n\\end{tabular}\n", encoding="utf-8")
     stats = {"error_mean_of_participants": 11.672, "error_participants": {"9001": 2.891, "9002": 24.557}}
     native = {"cycles": 63, "sources": {name: {metric: stats for metric in ("rom_deg", "speed_p95_deg_s", "log_jerk")} for name in ("face", "side", "rule", "model")}}
     text = paper_tables.measurement_table(source, native, zh=False)
     assert "Fit3D 1496/1526; Laboratory 63/63." in text and "range over the five participants.}" in text
+    assert "[95\\% subject-bootstrap CI; laboratory: range].}" in text and "[95\\% subject-bootstrap CI].}" not in text  # laboratory brackets are ranges
     assert "Laboratory (5) & View A & $11.67$ [2.89, 24.56] & $11.67$ [2.89, 24.56] & $11.67$ [2.89, 24.56]\\\\" in text
     assert text.index("\\midrule") < text.index("Laboratory (5)") < text.index("\\bottomrule")
+    chinese = tmp_path / "native_measurement_main_zh.tex"
+    chinese.write_text("\\caption{\\textbf{误差 [95\\% 受试者 bootstrap CI]。}周期：Fit3D 1496/1526。未假设任何等价性或临床容差。}\n\\bottomrule\n", encoding="utf-8")
+    assert "[95\\% 受试者 bootstrap CI；实验室为范围]。}" in paper_tables.measurement_table(chinese, native, zh=True)
     source.write_text("\\caption{changed}\n\\bottomrule\n", encoding="utf-8")
     with pytest.raises(ValueError):
         paper_tables.measurement_table(source, native, zh=False)
