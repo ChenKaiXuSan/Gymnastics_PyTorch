@@ -374,6 +374,38 @@ and the rule leads by 16.5 mm against the pseudo-reference. Private-data
 margins between fusion and external methods are therefore inflated and are
 reported only among label-free methods.
 
+### Bias of a two-view pseudo-reference (Fit3D; added 2026-12-16, fixed before running)
+
+The author asked whether the same-source test of FreeMan can be run on
+Fit3D, so that the analyses cover the datasets alike. It can, without
+training: Fit3D releases the calibration of its four cameras, and the SAM3D
+2D keypoints of the two selected views are cached. Fixed before any method
+was scored against the new reference:
+
+* **Reference.** `pseudo-reference build --dataset fit3d` triangulates the
+  COCO17 joints of the two selected cameras (the pair every method fuses)
+  with the released pinhole intrinsics and extrinsics, on the frames both
+  views share. The released distortion model moves 99.5 % of the keypoints
+  by less than 0.3 px against the pinhole model (the subjects stay near
+  the image centre; 386,540 keypoints of 60 sequences, four cameras), so the
+  pinhole model that the repository uses for Fit3D everywhere is kept.
+* **Scoring.** The same predictions, the same five folds, the same 12
+  comparison joints and the same evaluator as the main table, with
+  `+data.options.reference_source=two_view_triangulated`. Rows: our model
+  (`fit3d_v1_2_5fold_seed0`), its prior alone, view A, CanonPose, MDVPose
+  (the five rows of the FreeMan table) and our reference-supervised network
+  (`fit3d_v1_2_refsup_5fold_seed0`, as in the laboratory same-source test).
+  Nothing is retrained and no checkpoint is reselected.
+* **Reporting.** All six rows against both references, whatever the outcome.
+* **Expectation, written before running.** As on FreeMan and the laboratory
+  takes, the two-view reference lowers the error of our label-free model
+  and of its prior by much more than that of view A. On Fit3D the
+  supervised methods learned the joint definitions of the released
+  motion-capture reference (MDVPose 21.7 mm, ours supervised 25.1 mm
+  against 47.7 mm for the label-free model), so against a reference with
+  the estimator's joint definitions their error should rise, as it did on
+  the laboratory takes (15.3 to 24.9 mm), and the order should reverse.
+
 ### Cost
 
 `... cost` (GPU timing from `local/runs/external_published/cost/cost_table.json`; temporal context = frames the method reads per output):

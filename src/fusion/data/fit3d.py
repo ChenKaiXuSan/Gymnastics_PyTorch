@@ -156,6 +156,35 @@ class Fit3DDataModule(DualViewDataModule):
 
         return load
 
+    @property
+    def _two_view_reference(self) -> bool:
+        """``options.reference_source`` = ``two_view_triangulated`` swaps the released reference
+        for one triangulated from the two selected views, the way the private dataset's
+        reference is built (see ``fusion.external.published.pseudo_reference``). The option is
+        not in ``data/fit3d.yaml`` (its options are hashed into the sample-cache key); pass it
+        as ``+data.options.reference_source=two_view_triangulated``."""
+        source = str(self.config.options.get("reference_source", "release"))
+        if source not in {"release", "two_view_triangulated"}:
+            raise ValueError("fit3d options.reference_source must be 'release' or 'two_view_triangulated'")
+        return source == "two_view_triangulated"
+
+    def _load_two_view_reference(self, trial) -> tuple[np.ndarray, np.ndarray]:
+        """The cached two-view triangulation of this sequence on the trial's frames, in MHR70 slots."""
+        from .freeman import coco17_to_mhr70
+
+        root = _resolve(self.config.options.get("pseudo_reference_root", "local/runs/external_published/pseudo_reference/fit3d"))
+        path = root / str(trial.person_id) / f"{trial.trial_id}.npz"
+        if not path.is_file():
+            raise FileNotFoundError(f"{path}: build it with `python -m fusion external-published pseudo-reference build --dataset fit3d`")
+        payload = np.load(path)
+        frame_ids = np.asarray(payload["frame_ids"], dtype=np.int64)
+        wanted = np.asarray(trial.face_map, dtype=np.int64)
+        position = np.clip(np.searchsorted(frame_ids, wanted), 0, len(frame_ids) - 1)
+        hit = frame_ids[position] == wanted
+        points = np.where(hit[:, None, None], np.asarray(payload["keypoints3d"], dtype=np.float32)[position], 0.0)
+        valid = np.asarray(payload["valid"], dtype=bool)[position] & hit[:, None]
+        return coco17_to_mhr70(points, valid)
+
     def load_samples(self) -> Sequence[DualViewSample]:
         options = dict(self.config.options)
         records_root = _resolve(options.get("cycle_records_root", "local/runs/cycle_records/fit3d"))
@@ -167,6 +196,8 @@ class Fit3DDataModule(DualViewDataModule):
             reference = reference_valid = None
             if self.config.attach_reference and reference_points is not None:
                 reference, reference_valid = joints3d_25_to_mhr70(reference_points)
+                if self._two_view_reference:  # a missing cache is an error: never fall back to the released reference
+                    reference, reference_valid = self._load_two_view_reference(trial)
             bounds, mids, record = public_cycles_for_sequence(records_root, trial.person_id, trial.trial_id, trial, require_record=require_record)
             if len(bounds) < min_cycles:
                 continue

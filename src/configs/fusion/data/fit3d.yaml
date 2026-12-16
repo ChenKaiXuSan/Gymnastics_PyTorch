@@ -25,3 +25,7 @@ options:
   cycle_records_root: local/runs/cycle_records/fit3d
   # Error when a sequence has no record (records with zero cycles are fine).
   require_cycle_records: true
+  # Evaluation only, not listed here because the options are hashed into the
+  # sample-cache key: `+data.options.reference_source=two_view_triangulated`
+  # scores against a reference triangulated from the two selected views
+  # (fusion.external.published.pseudo_reference; default: the released joints).

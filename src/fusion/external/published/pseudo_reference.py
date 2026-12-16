@@ -20,6 +20,20 @@ method can then be scored against both references with the same evaluator:
 
 The difference between the two rankings is the bias the private column
 carries by construction.
+
+Fit3D (added 2026-12-16) gets the same construction from its two selected
+cameras and the released calibration:
+
+    python -m fusion external-published pseudo-reference build --dataset fit3d
+    python -m fusion external-published model --dataset fit3d --run <sweep> \
+        --override +data.options.reference_source=two_view_triangulated
+
+(``+`` because the option is not part of ``data/fit3d.yaml``, whose options
+are hashed into the sample-cache key of the training runs.) The released
+pinhole intrinsics are used, as everywhere else for Fit3D in this
+repository; against the released distortion model they move 99.5 % of the
+2D keypoints by less than 0.3 px, because the subjects stay near the image
+centre.
 """
 
 from __future__ import annotations
@@ -34,6 +48,7 @@ import numpy as np
 from common.paths import PROJECT_ROOT
 
 CACHE_ROOT = PROJECT_ROOT / "local" / "runs" / "external_published" / "pseudo_reference" / "freeman"
+FIT3D_CACHE_ROOT = PROJECT_ROOT / "local" / "runs" / "external_published" / "pseudo_reference" / "fit3d"
 
 
 def camera_matrices(camera) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -47,12 +62,23 @@ def camera_matrices(camera) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 def triangulate(points_a: np.ndarray, points_b: np.ndarray, valid: np.ndarray, cam_a, cam_b, *, scale_to_m: float) -> tuple[np.ndarray, np.ndarray]:
     """DLT triangulation of ``[F, J, 2]`` image points from two calibrated views."""
-    import cv2
-
     Ka, Ra, ta = camera_matrices(cam_a)
     Kb, Rb, tb = camera_matrices(cam_b)
     Pa = Ka @ np.hstack([Ra, ta.reshape(3, 1)])
     Pb = Kb @ np.hstack([Rb, tb.reshape(3, 1)])
+    return triangulate_projections(points_a, points_b, valid, Pa, Pb, scale_to_m=scale_to_m)
+
+
+def fit3d_projection(camera) -> np.ndarray:
+    """``3 x 4`` projection matrix of a Fit3D camera (``x_camera = R (x_world - centre)``, pinhole intrinsics)."""
+    K = np.array([[camera.focal[0], 0.0, camera.principal_point[0]], [0.0, camera.focal[1], camera.principal_point[1]], [0.0, 0.0, 1.0]])
+    return K @ np.hstack([camera.rotation, (-camera.rotation @ camera.center).reshape(3, 1)])
+
+
+def triangulate_projections(points_a: np.ndarray, points_b: np.ndarray, valid: np.ndarray, Pa: np.ndarray, Pb: np.ndarray, *, scale_to_m: float) -> tuple[np.ndarray, np.ndarray]:
+    """DLT triangulation of ``[F, J, 2]`` image points from two ``3 x 4`` projection matrices."""
+    import cv2
+
     frames, joints = points_a.shape[:2]
     out = np.zeros((frames, joints, 3), dtype=np.float32)
     ok = np.zeros((frames, joints), dtype=bool)
@@ -109,12 +135,69 @@ def build_freeman(benchmark_root: Path | None = None, *, subjects: Sequence[int]
     return manifest
 
 
+def build_fit3d(*, subjects: Sequence[str] | None = None, overrides: Sequence[str] = ()) -> dict[str, Any]:
+    """Write ``<cache>/<subject>/<sequence>.npz`` with the two-view triangulated reference of every Fit3D sequence.
+
+    The two cameras are the selected pair that every method fuses; the 2D
+    keypoints are those of the SAM3D cache on the frames both views share.
+    Fit3D world coordinates are metres.
+    """
+    from omegaconf import OmegaConf
+
+    from fusion.benchmarks.fit3d.cli import read_selected_views
+    from fusion.benchmarks.fit3d.dataset import discover_sequences, load_camera
+    from fusion.benchmarks.fit3d.sam3d import load_prediction
+    from fusion.benchmarks.fit3d.trials import common_frames
+    from fusion.data.fit3d import _resolve
+    from fusion.train import compose_config
+
+    from .mapping import COCO17_FROM_MHR70
+
+    options = OmegaConf.to_container(compose_config(["data=fit3d", *overrides]).data.options, resolve=True)
+    dataset_root, derived_root = _resolve(options["dataset_root"]), _resolve(options["sam3d_derived_root"])
+    split, stride = str(options.get("split", "train")), int(options.get("frame_stride", 1))
+    views = read_selected_views(_resolve(options["benchmark_root"]) / "selected_views.json")
+    index = list(COCO17_FROM_MHR70)
+    written, skipped = [], []
+    for sequence in discover_sequences(dataset_root, split=split, subjects=sorted(subjects) if subjects else None, actions=None):
+        selected = views.get((sequence.subject_key, sequence.sequence_key))
+        if selected is None:
+            continue
+        out = FIT3D_CACHE_ROOT / sequence.subject_key / f"{sequence.sequence_key}.npz"
+        name = f"{sequence.subject_key}/{sequence.sequence_key}"
+        if out.is_file():
+            written.append(name)
+            continue
+        try:
+            frame_ids = common_frames(derived_root, sequence, selected, frame_stride=stride, split=split)
+            pair = [load_prediction(derived_root, sequence, camera, frame_ids, split=split) for camera in (selected.view_a, selected.view_b)]
+        except FileNotFoundError as error:  # a sequence without a SAM3D cache is skipped, as in the data module
+            skipped.append({"sequence": name, "error": str(error)})
+            continue
+        valid = pair[0].valid_2d[:, index] & pair[1].valid_2d[:, index]
+        joints, ok = triangulate_projections(pair[0].points_2d[:, index], pair[1].points_2d[:, index], valid,
+                                             fit3d_projection(load_camera(sequence, selected.view_a)), fit3d_projection(load_camera(sequence, selected.view_b)), scale_to_m=1.0)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(out, keypoints3d=joints, valid=ok, frame_ids=np.asarray(frame_ids, dtype=np.int64), views=[selected.view_a, selected.view_b])
+        written.append(name)
+    FIT3D_CACHE_ROOT.mkdir(parents=True, exist_ok=True)
+    manifest = {"sequences": len(written), "skipped": skipped, "cache": str(FIT3D_CACHE_ROOT), "scale_to_m": 1.0,
+                "note": "COCO17 joints triangulated from the two selected views' SAM3D 2D keypoints with the released pinhole calibration"}
+    (FIT3D_CACHE_ROOT / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    print(f"[pseudo-reference] {len(written)} Fit3D sequences cached, {len(skipped)} skipped -> {FIT3D_CACHE_ROOT}")
+    return manifest
+
+
 def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - thin CLI
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=("build",))
+    parser.add_argument("--dataset", default="freeman", choices=("freeman", "fit3d"))
     parser.add_argument("--benchmark-root", type=Path, default=None)
-    parser.add_argument("--subjects", nargs="*", type=int, default=None)
+    parser.add_argument("--subjects", nargs="*", default=None)
     parser.add_argument("--scale-to-m", type=float, default=0.01)
     args = parser.parse_args(list(argv) if argv is not None else None)
-    build_freeman(args.benchmark_root, subjects=args.subjects, scale_to_m=args.scale_to_m)
+    if args.dataset == "fit3d":
+        build_fit3d(subjects=args.subjects)
+    else:
+        build_freeman(args.benchmark_root, subjects=[int(s) for s in args.subjects] if args.subjects else None, scale_to_m=args.scale_to_m)
     return 0

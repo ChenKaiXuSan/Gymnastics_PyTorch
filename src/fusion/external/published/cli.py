@@ -32,7 +32,7 @@
                   fold-wise (validation-selected) and per-joint calibration of the
                   rule's depth discount alpha; dataset-wide tables for transfer
     cost          parameters, inference time and what each method's recipe requires
-    pseudo-reference build   triangulate FreeMan's two selected views into a
+    pseudo-reference build [--dataset freeman|fit3d]   triangulate the two selected views into a
                   private-style pseudo-reference, to measure how much such a
                   reference flatters two-view fusion
     analysis      --dataset ... --run <sweep> [--what strata,measurement,failures]
@@ -446,10 +446,11 @@ def make_parser() -> argparse.ArgumentParser:
     ct = sub.add_parser("cost", help="parameter counts, inference time and method requirements")
     ct.add_argument("--device", default="cuda")
     ct.add_argument("--repeats", type=int, default=20)
-    pr = sub.add_parser("pseudo-reference", help="build FreeMan's two-view triangulated reference")
+    pr = sub.add_parser("pseudo-reference", help="build the two-view triangulated reference of FreeMan or Fit3D")
     pr.add_argument("action", choices=("build",))
+    pr.add_argument("--dataset", default="freeman", choices=("freeman", "fit3d"))
     pr.add_argument("--benchmark-root", type=Path, default=None)
-    pr.add_argument("--subjects", nargs="*", type=int, default=None)
+    pr.add_argument("--subjects", nargs="*", default=None, help="FreeMan subject numbers or Fit3D subject keys (s03 ...)")
     pr.add_argument("--scale-to-m", type=float, default=0.01)
     an = sub.add_parser("analysis", help="stratified comparison and measurement-level errors")
     an.add_argument("--dataset", required=True, choices=("gymnastics", "freeman", "fit3d", "lab"))
@@ -528,7 +529,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.method == "pseudo-reference":
         from .pseudo_reference import main as pseudo_main
 
-        argv2 = [args.action, "--scale-to-m", str(args.scale_to_m)]
+        argv2 = [args.action, "--dataset", args.dataset, "--scale-to-m", str(args.scale_to_m)]
         if args.benchmark_root:
             argv2 += ["--benchmark-root", str(args.benchmark_root)]
         if args.subjects:
