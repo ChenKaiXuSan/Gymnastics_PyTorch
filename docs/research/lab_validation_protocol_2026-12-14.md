@@ -592,3 +592,59 @@ Results: [`lab_validation_results_2026-12-15.md`](lab_validation_results_2026-12
       `fusion.benchmarks.lab.robustness`).
     * Not run: the component ablation of the paper's Table 3 on the
       laboratory takes (item 24), left to the author's decision.
+
+### 2026-12-16, tenth entry: module ablations of the paper's Table 3 on the laboratory takes (fixed before running)
+
+27. **Why.** Item 26 left the component ablation of Table 3 to the author.
+    On 2026-12-16 the author first decided against it and later the same
+    day asked for it ("表3也在实验数据上做消融"), so that Table 3 covers the
+    four datasets like Tables 2 and 4. Fixed before any ablation model is
+    trained or scored on the laboratory takes:
+
+    * **Models.** The six ablations of Table 3: `pose_only` (motion
+      branches and FiLM), `no_film`, `no_cross_view`, `no_long_motion`,
+      `no_short_motion`, `no_phase`. Two sets of weights, as for the
+      analyses of items 23 to 25:
+      (a) leave-one-participant-out: each ablation is trained per fold with
+      the saved configuration of its private ablation run
+      (`gymnastics_v1_2_<preset>_5fold_seed0/fold_01/config.yaml`), only the
+      data block naming the laboratory takes; folds
+      `src/configs/fusion/folds/lab`, seed 0, final-epoch weights, i.e. the
+      recipe and the about 450 updates of the label-free laboratory model
+      (`benchmark-lab loso train --variant ablation_<preset>`, sweeps
+      `lab_v1_2_<preset>_loso_seed0`; 30 runs);
+      (b) private-fold weights: the five fold models of each private
+      ablation run predict every participant without retraining
+      (`--folds-dir src/configs/fusion/folds/lab_transfer`, runs addressed
+      through symbolic links `lab_transfer_gymnastics_v1_2_<preset>_5fold_seed0`
+      so that the private outputs are not overwritten).
+      The 600-epoch recipe is not ablated: it is a sensitivity run of the
+      full model only (item 21).
+    * **Scoring.** `external-published corruption --dataset lab` at levels
+      0, 1 and 2 (Table 3 shows 0 and 2), variant `model`, 12 comparison
+      joints, 10-camera reference, the settings of item 23. Each ablation
+      is compared with the full model of the same set of weights
+      (`lab_v1_1_equal_reliability_loso_seed0`,
+      `lab_transfer_gymnastics_v1_1_equal_reliability_5fold_seed0`) on the
+      same corrupted windows: ablation minus full model per participant
+      (positive = the component helps), mean, 95 % t interval and the
+      number of participants with the lower full-model error. Five
+      participants allow no test and no significance marks.
+    * **Reporting.** Every row, level and set of weights whatever the
+      outcome. Main Table 3 gets two laboratory columns (clean, level 2)
+      with the leave-one-participant-out models, the models of the
+      laboratory column of Table 2; its residual row is the result of
+      item 23 (-0.11 and +0.58 mm). A supplementary table gives both sets
+      of weights with intervals and counts. The caption sentence of
+      2026-12-16 that the laboratory takes are not ablated is removed.
+    * **Expectation, written before running.** (a) With about 450 updates
+      the whole residual is worth 0.6 mm at level 2 and nothing on clean
+      input, so its components are expected within about 0.2 mm of zero at
+      every level, most intervals including zero and no stable order of
+      the rows. (b) With the private-fold weights the residual is worth
+      2.9 mm at level 2, so the order of the private column is expected in
+      direction at level 2: motion branches with FiLM, FiLM and cross-view
+      attention largest (about +0.3 to +0.8 mm), the long- and short-motion
+      branches smaller (+0.1 to +0.3 mm), the phase encoding near zero;
+      clean input within 0.2 mm of zero. With five participants some of
+      these intervals may include zero.

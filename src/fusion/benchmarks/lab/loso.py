@@ -50,6 +50,9 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "only_a": {"sweep": "lab_v1_2_only_a_loso_seed0", "changes": {}, "recipe": RUNS / "gymnastics_v1_2_only_a_5fold_seed0/fold_01/config.yaml"},
     "only_b": {"sweep": "lab_v1_2_only_b_loso_seed0", "changes": {}, "recipe": RUNS / "gymnastics_v1_2_only_b_5fold_seed0/fold_01/config.yaml"},
 }
+#: Module ablations of the paper's Table 3 (protocol item 27): the saved configurations of the private ablation runs.
+ABLATIONS = ("pose_only", "no_film", "no_cross_view", "no_long_motion", "no_short_motion", "no_phase")
+VARIANTS.update({f"ablation_{preset}": {"sweep": f"lab_v1_2_{preset}_loso_seed0", "changes": {}, "recipe": RUNS / f"gymnastics_v1_2_{preset}_5fold_seed0/fold_01/config.yaml"} for preset in ABLATIONS})
 EXTERNAL = PROJECT_ROOT / "local/runs/external_published"
 RULES = PROJECT_ROOT / "local/runs/fuse_depthaware/lab"
 SAME_VIEW_ROOT = EXTERNAL / "same_view/lab"

@@ -6,6 +6,8 @@
 #   qsub -v VARIANT=label_free_matched,FOLDS=fold_01 pegasus/benchmark_lab_loso_qsub.sh
 #
 # VARIANT  label_free | refsup | label_free_matched | only_a | only_b   (required)
+#          ablation_<preset> with preset = pose_only | no_film | no_cross_view | no_long_motion | no_short_motion | no_phase
+#          (module ablations of the paper's Table 3, protocol item 27)
 # FOLDS    "::"-separated fold names (default: all five)
 #
 # The trained baselines run through pegasus/external_trained_qsub.sh with DATASET=lab, e.g.
