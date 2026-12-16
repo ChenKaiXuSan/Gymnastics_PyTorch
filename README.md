@@ -144,9 +144,8 @@ the manuscript package, which is kept outside this repository.
 comparison by side-camera layout; it is a post-hoc check that the manuscript
 does not report.
 
-[docs/results_summary.md](docs/results_summary.md) and
-`python -m fusion.analysis.project_results` belong to the archived 70-joint
-protocol of an earlier manuscript and do not reproduce these numbers.
+`python -m fusion.analysis.project_results` belongs to the archived 70-joint
+protocol of an earlier manuscript and does not reproduce these numbers.
 
 ## Data and local assets
 
@@ -389,8 +388,7 @@ Additional workflow documentation:
 - [Module map](docs/modules.md)
 - [Cycle-aware fusion](docs/cycle_aware_fusion.md) (the active model)
 - [Triangulation](docs/triangulation.md)
-- [Results summary](docs/results_summary.md) (archived 70-joint protocol)
-- [docs/research/](docs/research/) dated experiment reports; [docs/archive/](docs/archive/) retired-model notes
+- [docs/research/](docs/research/) protocols and results of the analyses cited above
 
 ## License
 

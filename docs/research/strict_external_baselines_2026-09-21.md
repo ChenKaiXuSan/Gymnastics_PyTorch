@@ -10,7 +10,7 @@ The earlier "external learned" rows (`fusion/external/`: TCN, SmoothNet, MetaPos
 style MLP, MUC-style weights) swap only the network inside our pipeline: our
 canonicalisation, our phase windows, our losses, our base fusion. They test
 architectures, not published methods, and they are kept for that purpose
-(`docs/research/main_matrix_external_baselines_2026-09-19.md`). The rows
+(`docs/research/main_matrix_external_baselines_2026-09-19.md`, removed on 2026-12-16; in the Git history). The rows
 below run each published method with **its own data flow and its own recipe**
 on the same two SAM3D views, and only the *evaluation* is shared: the method's
 3D output replaces both views on the trial's frames through the

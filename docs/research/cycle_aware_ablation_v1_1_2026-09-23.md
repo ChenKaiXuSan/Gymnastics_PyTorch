@@ -1,6 +1,6 @@
 # Cycle-aware v1.1: ablation on the comparison protocol (private data, 2026-09-23)
 
-Supersedes `cycle_aware_architecture_ablation_2026-09-20.md`, which measured
+Supersedes `cycle_aware_architecture_ablation_2026-09-20.md` (removed on 2026-12-16; in the Git history), which measured
 the v1 architecture under the old protocol. Everything here is the v1.1
 architecture (loss v3), the 5 subject-disjoint folds, phase-normalised
 windows, per-frame Procrustes-aligned error, and the **12 joints the external
