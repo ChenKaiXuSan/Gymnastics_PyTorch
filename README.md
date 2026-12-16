@@ -108,17 +108,45 @@ python -m pseudo_gt calibrate
 
 Configuration is grouped by domain under `configs/`.
 
-## Results
+## Reproducing the Scientific Reports manuscript
 
-The current evidence summary, including cohort definitions, headline fusion
-results, failure coverage, and unfinished experiments, is in
-[docs/results_summary.md](docs/results_summary.md).
+The manuscript *Markerless field assessment of trunk rotation from two
+uncalibrated cameras* (submitted to Scientific Reports) reports the
+cycle-aware model v1.2 under one protocol: five subject-disjoint folds per
+dataset (`src/configs/fusion/folds/{gymnastics,freeman_all40,fit3d}`), seed 0,
+50 epochs, phase-normalised two-cycle windows, and per-frame Procrustes-aligned
+error (PA-MPJPE) on the 12 joints that every compared method predicts. Every
+published method is retrained on each fold; no zero-shot result enters the
+main comparison.
 
-Regenerate the detailed local tables from the saved per-person/fold artefacts:
+The private field recordings and the laboratory recordings show identifiable
+participants and are not distributed with this repository; derived keypoint
+data are available from the corresponding author on reasonable request, as
+stated in the manuscript. FreeMan and Fit3D are obtained from their
+maintainers. Figures and LaTeX tables are assembled from the outputs below in
+the manuscript package, which is kept outside this repository.
 
-```bash
-python -m fusion.analysis.project_results
-```
+| Manuscript item | Entry point | Details |
+|---|---|---|
+| Fusion model on every dataset | `python -m fusion train data=<dataset> data.fold_json=src/configs/fusion/folds/<folds>/fold_0N.json`; on the cluster `bash pegasus/submit_fusion_5fold.sh <dataset>` | [Cycle-aware fusion](docs/cycle_aware_fusion.md) |
+| Table 2, published methods; SI Tables S1, S3, S4 | `python -m fusion external-published {canonpose,metapose,mhformer,videopose3d-trained,mdvpose} --dataset ...`; our checkpoints through the same evaluator: `external-published model`; paired statistics: `external-published compare`; cost: `external-published cost` | [Strict external baselines](docs/research/strict_external_baselines_2026-09-21.md) |
+| Table 2, classical fusion rules | `python -m fusion deterministic-protocol` | |
+| Table 2, same-view rows; SI Tables S8, S9, S21–S23 | `python -m fusion same-view evaluate ...`, then `python -m fusion same-view report` | [Same-view protocol](docs/research/same_view_protocol_2026-12-14.md) |
+| Fig. 2a, SI Table S5 (optical-axis discount) | `python -m fusion external-published alpha` | |
+| Fig. 2b, Table 3, SI Table S7 (corruption, module ablations) | ablation presets via `python -m fusion train experiment=<preset>` (see Ablation studies), then `python -m fusion external-published corruption` on each finished run | |
+| Fig. 2c, SI Table S6 (real failures, strata) | `python -m fusion external-published analysis --what strata,failures` | |
+| Table 4, SI Tables S10–S12 (descriptors at native time) | `python -m fusion external-published analysis --what native-measurement`; tables from `fusion.analysis.native_measurement_report.render_tables` | |
+| Laboratory validation: laboratory rows of Tables 2 and 4, SI Tables S13–S17 | `python -m fusion benchmark-lab {sam3d,cycles,reference,predict,evaluate,analysis,loso,robustness,ablation,paper-tables}` | [Protocol](docs/research/lab_validation_protocol_2026-12-14.md), [results](docs/research/lab_validation_results_2026-12-15.md) |
+| SI Table S18 (two-view reference) | `python -m fusion external-published pseudo-reference` (FreeMan, Fit3D); laboratory: `python -m fusion benchmark-lab analysis bridge` | |
+| Cohort section, Fig. 4, SI Tables S19 and S20 | `python -m fusion.analysis.cohort_cycle.model_export`, `python -m fusion cohort-cycle features`, `python -m fusion cohort-cycle analyze --primary-source ours`, then `python -m fusion.analysis.cohort_cycle.within_person_report` and `python -m fusion.analysis.cohort_cycle.assessment_report` (each again with `tables` for the table rows) | |
+
+`python -m fusion.analysis.cohort_cycle.layout_sensitivity` refits the cohort
+comparison by side-camera layout; it is a post-hoc check that the manuscript
+does not report.
+
+[docs/results_summary.md](docs/results_summary.md) and
+`python -m fusion.analysis.project_results` belong to the archived 70-joint
+protocol of an earlier manuscript and do not reproduce these numbers.
 
 ## Data and local assets
 
@@ -138,13 +166,15 @@ local/
 
 These files remain on the workstation and are not tracked by Git.
 
-### FreeMan zero-shot benchmark
+### FreeMan data
 
 FreeMan is a gated Hugging Face dataset of approximately 829 GB compressed.
-The benchmark uses all 40 subjects, selects synchronized near-orthogonal camera
-pairs, and evaluates the gymnastics-trained fusion models zero-shot against
-FreeMan's markerless multi-view 3D reference. That reference is not independent
-marker-based motion capture.
+`benchmark-freeman` downloads it, selects synchronized near-orthogonal camera
+pairs of all 40 subjects and runs SAM3D-Body inference. Its original purpose,
+evaluating the gymnastics-trained models zero-shot against FreeMan's markerless
+multi-view 3D reference, is archived: the manuscript trains every model on the
+subject-disjoint folds in `src/configs/fusion/folds/freeman_all40`. That
+reference is not independent marker-based motion capture.
 
 ```bash
 python -m fusion benchmark-freeman inspect
@@ -246,7 +276,7 @@ structure.
 | Adapter | Source | Cycles + middles (precomputed) | Reference |
 |---|---|---|---|
 | `gymnastics` | rotation-aware person cache or SAM3D + split-cycle records | `alignment_record_<id>.json` (`python -m cycle_alignment align`, middles via `python -m cycle_alignment cycles private`) | triangulated pseudo-reference |
-| `freeman` | zero-shot benchmark SAM3D cache | `local/runs/cycle_records/freeman` (`python -m cycle_alignment cycles freeman`) | `keypoints3d_optim` (COCO17) |
+| `freeman` | SAM3D cache of the FreeMan benchmark | `local/runs/cycle_records/freeman` (`python -m cycle_alignment cycles freeman`) | `keypoints3d_optim` (COCO17) |
 | `unity` | Unity manifest + SAM3D camera cache | `local/runs/cycle_records/unity` (`python -m cycle_alignment cycles unity`) | native 3D (Unity22) |
 | `fit3d` | Fit3D release + the external SAM3D cache (`python -m fusion benchmark-fit3d`) | `local/runs/cycle_records/fit3d` (`python -m cycle_alignment cycles fit3d`; bounds are the release's repetition annotations) | multi-view fitted 3D (25 joints, metres) |
 | `synthetic` | generated in memory | exact | generating motion |
@@ -280,11 +310,12 @@ python -m fusion train print_config=true data=freeman
 # Smoke run on synthetic data (CPU, seconds).
 python -m fusion train experiment=smoke
 
-# Private data, fixed 96/27/14 split, 50 epochs.
-python -m fusion train data=gymnastics trainer.max_epochs=50
+# Private data, fold 1 of the manuscript's five subject-disjoint folds.
+python -m fusion train data=gymnastics data.fold_json=src/configs/fusion/folds/gymnastics/fold_01.json
 
-# FreeMan, subject-disjoint split (cycle records from `python -m cycle_alignment cycles freeman`).
-python -m fusion train data=freeman
+# FreeMan, fold 1 of the five folds over all 40 subjects
+# (cycle records from `python -m cycle_alignment cycles freeman`).
+python -m fusion train data=freeman data.fold_json=src/configs/fusion/folds/freeman_all40/fold_01.json
 
 # Unity direction-transfer fold.
 python -m fusion train data=unity data.options.fold=right_to_left
@@ -358,7 +389,7 @@ Additional workflow documentation:
 - [Module map](docs/modules.md)
 - [Cycle-aware fusion](docs/cycle_aware_fusion.md) (the active model)
 - [Triangulation](docs/triangulation.md)
-- [Results summary](docs/results_summary.md)
+- [Results summary](docs/results_summary.md) (archived 70-joint protocol)
 - [docs/research/](docs/research/) dated experiment reports; [docs/archive/](docs/archive/) retired-model notes
 
 ## License
