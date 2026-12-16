@@ -341,7 +341,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - thin C
     parser.add_argument("--scale-to-m", type=float, default=0.01)
     args = parser.parse_args(list(argv) if argv is not None else None)
     if args.action in ("table", "check") and args.dataset != "fit3d":
-        parser.error(f"'{args.action}' is implemented for Fit3D (the FreeMan comparison is Fig. 2b)")
+        parser.error(f"'{args.action}' is implemented for Fit3D (the FreeMan comparison is in the paper's supplementary two-view table)")
     if args.action == "table":
         write_fit3d_table(args.paper)
     elif args.action == "check":

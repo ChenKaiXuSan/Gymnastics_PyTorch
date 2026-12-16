@@ -1,15 +1,18 @@
-"""Robustness analyses of the paper's Fig. 3 on the laboratory takes (post hoc).
+"""Robustness analyses of the paper's Fig. 2b and 2c on the laboratory takes (post hoc).
+
+The figure was Fig. 3 until 2026-12-16; the protocol and the results document
+of that time call the two analyses Fig. 3a-c and Fig. 3d (later 3e).
 
 Protocol: ``docs/research/lab_validation_protocol_2026-12-14.md``, item 23.
 Both analyses evaluate finished models; nothing is trained here.
 
-* Synthetic corruption (Fig. 3a-c): ``external-published corruption`` at the
+* Synthetic corruption (Fig. 2b): ``external-published corruption`` at the
   levels 0, 0.5, 1 and 2 for the full model and for the optical-axis prior
   alone (variant ``rule``), with three sets of weights: the
   leave-one-participant-out models (primary), their 600-epoch versions and the
   private fold models (every model predicts all five participants; errors are
   averaged over the models).
-* Real estimator failures (Fig. 3d): ``external-published analysis --what
+* Real estimator failures (Fig. 2c): ``external-published analysis --what
   failures`` with the same three sets of weights (item 25 of the protocol
   added the second and the third).
 
@@ -42,7 +45,7 @@ SETS = {
     "matched": ("Leave-one-participant-out, 600 epochs", "lab_v1_1_equal_reliability_loso_matched_seed0"),
     "transfer": ("Private-fold weights", "lab_transfer_gymnastics_v1_1_equal_reliability_5fold_seed0"),
 }
-# Rows of Fig. 3d: label -> strata pooled by frames.
+# Rows of Fig. 2c: label -> strata pooled by frames.
 FAILURE_ROWS = (
     ("All frames", (("view_disagreement", "0-50 %"), ("view_disagreement", "50-90 %"), ("view_disagreement", "90-99 %"), ("view_disagreement", "99-100 %"))),
     ("View disagreement, top 1%", (("view_disagreement", "99-100 %"),)),
@@ -95,7 +98,7 @@ def sweep(run: str, *, root: Path = PUBLISHED, levels: Sequence[float] = LEVELS)
 
 
 def failures(run: str, *, root: Path = PUBLISHED, models_per_frame: int = 1) -> list[dict[str, Any]] | None:
-    """Rows of Fig. 3d for one run: frame share, frame-mean difference and the participants' paired difference.
+    """Rows of Fig. 2c for one run: frame share, frame-mean difference and the participants' paired difference.
 
     ``models_per_frame``: how many models predicted every frame; frame counts and
     the ``MIN_FRAMES`` rule refer to distinct frames.
