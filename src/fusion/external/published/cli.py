@@ -38,7 +38,7 @@
     analysis      --dataset ... --run <sweep> [--what strata,measurement,failures]
                   where the learned model beats its rule (strata that ignore the
                   reference) and trunk-rotation measurement error per cycle
-    corruption    --dataset ... --run <sweep> [--levels 0,0.5,1,2] [--variants model,rule]
+    corruption    --dataset ... --run <sweep> [--levels 0,0.5,1,2] [--variants model,rule] [--checkpoint auto|best|last|final]
                   the learned model and its closed-form rule under increasing
                   test-time corruption (evaluation only, no retraining)
     compare       --a ours.json --b theirs.json ...   paired statistics over subjects
@@ -467,6 +467,7 @@ def make_parser() -> argparse.ArgumentParser:
     cr.add_argument("--run", type=Path, required=True)
     cr.add_argument("--levels", default="0,0.5,1,2")
     cr.add_argument("--variants", default="model,rule")
+    cr.add_argument("--checkpoint", default="auto", choices=("auto", "final", "last", "best"), help="explicit choices save results with a checkpoint suffix")
     cr.add_argument("--joints", default="comparison12")
     cr.add_argument("--device", default="cuda")
     cr.add_argument("--folds-dir", type=Path, default=None)
@@ -552,7 +553,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.method == "corruption":
         from .corruption_sweep import main as corruption_main
 
-        argv2 = ["--dataset", args.dataset, "--run", str(args.run), "--levels", args.levels, "--variants", args.variants, "--joints", args.joints, "--device", args.device]
+        argv2 = ["--dataset", args.dataset, "--run", str(args.run), "--checkpoint", args.checkpoint, "--levels", args.levels, "--variants", args.variants, "--joints", args.joints, "--device", args.device]
         if args.folds_dir:
             argv2 += ["--folds-dir", str(args.folds_dir)]
         if args.override:

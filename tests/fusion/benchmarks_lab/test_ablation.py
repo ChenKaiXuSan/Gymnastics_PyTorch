@@ -51,6 +51,7 @@ def test_a_set_without_its_full_model_is_left_out(tmp_path):
 
 
 def test_private_transfer_uses_validation_weights_without_overwriting_auto(tmp_path, monkeypatch):
+    from fusion import cli
     from fusion.external.published import corruption_sweep, model_rows
 
     def evaluate(dataset, run, **kwargs):
@@ -62,7 +63,7 @@ def test_private_transfer_uses_validation_weights_without_overwriting_auto(tmp_p
     run = tmp_path / "lab_transfer_gymnastics_v1_2_no_film_5fold_seed0"
     auto = corruption_sweep.output_root(run)
     assert auto.name == run.name
-    corruption_sweep.main(["--dataset", "lab", "--run", str(run), "--levels", "2", "--variants", "model", "--checkpoint", "best"])
+    cli.main(["external-published", "corruption", "--dataset", "lab", "--run", str(run), "--levels", "2", "--variants", "model", "--checkpoint", "best"])
     target = auto.parent / ablation.SETS["transfer"][2].format(preset="no_film")
     assert not auto.exists()
     assert json.loads((target / "level_2_model.json").read_text())["method"]["checkpoint"] == "best"
