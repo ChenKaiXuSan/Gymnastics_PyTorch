@@ -68,18 +68,18 @@ def render_tables(results: Path, destination: Path):
         'tab:measurement',header,main[:-1],main=True))
     (destination/'native_measurement_bias.tex').write_text(_table(
         'Native-time signed bias (prediction minus reference), subject mean [95\\% subject-bootstrap CI]. '
-        'Sources, cycles and units are identical to main Table~3.', 'tab:native_bias',header,bias[:-1]))
+        'Sources, cycles and units are identical to main Table~4.', 'tab:native_bias',header,bias[:-1]))
     (destination/'native_measurement_sensitivity.tex').write_text(_table(
         'Prespecified sensitivity of subject-mean absolute errors: decimation by two / nominal 100\\,ms '
         'Savitzky--Golay smoothing (cubic, odd window, minimum five samples). Derivatives are recomputed '
         'after each transformation for predictions and reference alike. These checks are not alternate '
-        'settings selected for accuracy. Units and definitions match main Table~3.',
+        'settings selected for accuracy. Units and definitions match main Table~4.',
         'tab:native_sensitivity',header,sensitivity[:-1]))
     (destination/'native_measurement_paired.tex').write_text(_table(
         'Native-time paired absolute-error comparisons over subjects. Difference = other source minus full model '
         '[95\\% paired subject-bootstrap CI]; positive favours the model. Two-sided Wilcoxon tests with Holm '
         'correction over nine comparisons per dataset (three metrics by three other sources). The reference '
-        'and units match main Table~3. Full-precision values are retained in the '
+        'and units match main Table~4. Full-precision values are retained in the '
         'accompanying summary.json files.', 'tab:native_paired',
         r'Dataset & Metric: other source & Difference [95\% CI] & Raw $p$ & Holm $p$',paired[:-1]))
     return summaries
