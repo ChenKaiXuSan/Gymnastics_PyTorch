@@ -55,6 +55,18 @@ plus one point per hour waited (`sstat -f <request>` shows the breakdown);
 These jobs run the upstream checkouts in `src/fusion/external/third_party/`
 in place; see `docs/cycle_aware_fusion.md` §3.2.
 
+## Same-view controls (`fusion.analysis.same_view`)
+
+| script | purpose |
+|---|---|
+| `submit_same_view.sh train <dataset> <a\|b> <folds>` | train the network on one duplicated stream, one job per fold (through `fusion_fold_qsub.sh`) |
+| `submit_same_view.sh eval <dataset> <frozen\|trained> <folds>` | score the frozen A+B network or the two retrained single-stream networks on one fold (`same_view_eval.sh`) |
+| `submit_ready_same_view.sh` | queue the `trained` evaluation of every fold whose two training runs have finished |
+
+Each submission leaves a `.request` file under `local/runs/same_view/joblogs/`,
+so repeating a command does not resubmit a job. Protocol and commands:
+`docs/research/same_view_protocol_2026-12-14.md`.
+
 ## Archived rotation-aware model and FreeMan benchmark
 
 | script | purpose |

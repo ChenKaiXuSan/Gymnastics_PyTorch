@@ -85,6 +85,7 @@ class DataConfig:
             the label-free protocol stays leakage-free; adapters whose
             reference is derived from the inputs (private triangulation)
             refuse it.
+        single_source: Duplicate only this stream for both input and pseudo-target.
         corruption: Training corruption parameters.
         validate_with_corruption: Replay a fixed corruption on validation
             windows so the recovery loss is comparable across epochs.
@@ -115,6 +116,7 @@ class DataConfig:
     phase_normalize: bool = True
     attach_reference: bool = True
     train_with_reference: bool = False
+    single_source: str | None = None
     corruption: CorruptionConfig = field(default_factory=CorruptionConfig)
     validate_with_corruption: bool = True
     test_with_corruption: bool = False
@@ -126,6 +128,11 @@ class DataConfig:
     options: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        if self.single_source is not None:
+            if self.single_source not in ("a", "b"):
+                raise ValueError("single_source must be a or b")
+            if self.train_with_reference or self.cycle_target.enabled:
+                raise ValueError("single_source requires reference-free training and disabled cross-cycle targets")
         if self.batch_size < 1 or self.num_workers < 0:
             raise ValueError("batch_size must be positive and num_workers non-negative")
         if self.max_subjects_per_split is not None and self.max_subjects_per_split < 1:
@@ -305,6 +312,7 @@ class DualViewDataModule(pl.LightningDataModule, ABC):
                 corruption=corruption,
                 seed=self.config.seed,
                 cycle_target=self.config.cycle_target,
+                single_source=self.config.single_source,
             )
 
     def dataset(self, split: str) -> CycleWindowDataset:

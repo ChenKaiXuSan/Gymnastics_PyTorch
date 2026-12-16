@@ -12,6 +12,7 @@ from typing import Sequence
 from common.cli import dispatch
 
 COMMANDS = {
+    "same-view": ("fusion.analysis.same_view", "main", True, "same-view fusion controls for Table 2"),
     "train": ("fusion.train", "main", True, "train / evaluate the cycle-aware fusion model (Hydra overrides)"),
     "deterministic": ("fusion.baselines.experiment_matrix", "main", False, "deterministic comparison matrix and classical baselines"),
     "benchmark-freeman": ("fusion.benchmarks.freeman.cli", "main", True, "FreeMan public benchmark (download, infer, fuse, evaluate, report)"),

@@ -17,6 +17,8 @@ attach_reference: true
 # Keep references on training samples too (loss.recovery_target=reference).
 # Refused by the gymnastics adapter (its reference is derived from the inputs).
 train_with_reference: false
+# a/b duplicates that source after corruption, including the clean training target.
+single_source: null
 corruption: ${corruption}
 # Replay a fixed corruption on validation windows for comparable losses.
 validate_with_corruption: true

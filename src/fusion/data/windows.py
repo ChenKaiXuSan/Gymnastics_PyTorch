@@ -51,6 +51,22 @@ from ..sample import DualViewSample
 from ..skeleton import CommonSkeleton
 
 
+def duplicate_source(item: dict[str, Any], source: str) -> dict[str, Any]:
+    """Route the same observation to both branches, after the corruption draw.
+
+    Works on a single window or a collated batch. Copy clean supervision too.
+    Timing, phase and scoring references are unchanged. No tensor is mutated.
+    """
+    if source not in ("a", "b"):
+        raise ValueError("source must be a or b")
+    other = "b" if source == "a" else "a"
+    result = dict(item)
+    for field in ("pose", "valid", "depth", "clean", "clean_valid", "corruption_mask"):
+        if f"{field}_{source}" in item:
+            result[f"{field}_{other}"] = item[f"{field}_{source}"]
+    return result
+
+
 @dataclass(frozen=True)
 class WindowConfig:
     """Window geometry shared by the model and the DataModules.
@@ -140,6 +156,7 @@ class CycleWindowDataset(Dataset[dict[str, Any]]):
         seed: int = 0,
         epoch: int = 0,
         cycle_target: CycleTargetConfig | None = None,
+        single_source: str | None = None,
     ) -> None:
         if split not in {"train", "val", "test", "predict"}:
             raise ValueError("split must be train, val, test or predict")
@@ -148,6 +165,9 @@ class CycleWindowDataset(Dataset[dict[str, Any]]):
         self.split = split
         self.corruption = corruption if (corruption is not None and corruption.enabled) else None
         self.cycle_target = cycle_target or CycleTargetConfig(enabled=False)
+        self.single_source = single_source
+        if single_source is not None and self.cycle_target.enabled:
+            raise ValueError("disable cross-cycle targets for single_source")
         self.seed = int(seed)
         self.epoch = int(epoch)
         self.samples: list[DualViewSample] = []
@@ -274,4 +294,4 @@ class CycleWindowDataset(Dataset[dict[str, Any]]):
             item["pose_a"], item["pose_b"] = corrupted["pose_a"], corrupted["pose_b"]
             item["valid_a"], item["valid_b"] = corrupted["valid_a"], corrupted["valid_b"]
             item["corruption_mask_a"], item["corruption_mask_b"] = corrupted["corruption_mask_a"], corrupted["corruption_mask_b"]
-        return item
+        return duplicate_source(item, self.single_source) if self.single_source else item
