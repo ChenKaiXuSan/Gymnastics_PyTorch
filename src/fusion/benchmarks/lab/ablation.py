@@ -18,6 +18,9 @@ with the mean, its 95 % t interval and the number of participants with the
 lower full-model error. The residual row is the optical-axis prior alone
 minus the full model (item 23). Five participants allow no test.
 
+    python -m fusion external-published corruption --dataset lab --checkpoint best \
+        --run local/runs/cycle_aware/lab_transfer_gymnastics_v1_2_no_film_5fold_seed0 \
+        --folds-dir src/configs/fusion/folds/lab_transfer --variants model
     python -m fusion benchmark-lab ablation
 """
 
@@ -44,7 +47,7 @@ RESIDUAL = "Residual"
 #: key: (label, run of the full model, run of an ablation) below ``external_published/corruption``.
 SETS = {
     "loso": ("Leave-one-participant-out", "lab_v1_1_equal_reliability_loso_seed0", "lab_v1_2_{preset}_loso_seed0"),
-    "transfer": ("Private-fold weights", "lab_transfer_gymnastics_v1_1_equal_reliability_5fold_seed0", "lab_transfer_gymnastics_v1_2_{preset}_5fold_seed0"),
+    "transfer": ("Private-fold weights", "lab_transfer_gymnastics_v1_1_equal_reliability_5fold_seed0", "lab_transfer_gymnastics_v1_2_{preset}_5fold_seed0_best"),
 }
 
 

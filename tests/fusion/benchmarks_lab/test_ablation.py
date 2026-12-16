@@ -48,3 +48,21 @@ def test_a_set_without_its_full_model_is_left_out(tmp_path):
     _, _, pattern = ablation.SETS["transfer"]
     _write(tmp_path, pattern.format(preset="no_phase"), 0.0, "model", [{"9001": 22.0}])
     assert ablation.collect(root=tmp_path)["sets"] == {}
+
+
+def test_private_transfer_uses_validation_weights_without_overwriting_auto(tmp_path, monkeypatch):
+    from fusion.external.published import corruption_sweep, model_rows
+
+    def evaluate(dataset, run, **kwargs):
+        assert dataset == "lab" and kwargs["which"] == "best"
+        return {"method": {"checkpoint": kwargs["which"]}, "summary": {"pa_mpjpe_mean": .02, "pa_mpjpe_sd": .001}}
+
+    monkeypatch.setattr(model_rows, "evaluate_run", evaluate)
+    monkeypatch.setattr(corruption_sweep, "PROJECT_ROOT", tmp_path)
+    run = tmp_path / "lab_transfer_gymnastics_v1_2_no_film_5fold_seed0"
+    auto = corruption_sweep.output_root(run)
+    assert auto.name == run.name
+    corruption_sweep.main(["--dataset", "lab", "--run", str(run), "--levels", "2", "--variants", "model", "--checkpoint", "best"])
+    target = auto.parent / ablation.SETS["transfer"][2].format(preset="no_film")
+    assert not auto.exists()
+    assert json.loads((target / "level_2_model.json").read_text())["method"]["checkpoint"] == "best"
