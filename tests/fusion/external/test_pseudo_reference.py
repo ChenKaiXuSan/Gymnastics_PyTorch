@@ -67,3 +67,28 @@ def test_fit3d_reference_switch_reads_the_cache_and_never_falls_back(tmp_path):
     module.config = SimpleNamespace(options={"reference_source": "other"})
     with pytest.raises(ValueError):
         module._two_view_reference
+
+
+def test_fit3d_comparison_ranks_and_counts(tmp_path):
+    """Ranks, relative change and the per-subject counts come from the two summaries of each row."""
+    import json
+
+    from fusion.external.published.pseudo_reference import FIT3D_ROWS, fit3d_comparison, fit3d_table
+
+    released = {"Single view A": 50.0, "CanonPose": 100.0, "Optical-axis prior alone": 46.0, "Ours (A+B)": 48.0, "MDVPose": 20.0, "Ours, reference-supervised": 25.0}
+    two_view = {"Single view A": 40.0, "CanonPose": 90.0, "Optical-axis prior alone": 13.0, "Ours (A+B)": 12.0, "MDVPose": 30.0, "Ours, reference-supervised": 26.0}
+    for label, _, stem in FIT3D_ROWS:
+        for tag, values in (("", released), ("_pseudoref", two_view)):
+            path = tmp_path / f"{stem}{tag}.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            mean = values[label] / 1000.0
+            path.write_text(json.dumps({"summary": {"pa_mpjpe_mean": mean}, "per_subject": {"s03": {"pa_mpjpe": mean}, "s04": {"pa_mpjpe": mean + 0.001}}}))
+    rows = {row["method"]: row for row in fit3d_comparison(tmp_path)}
+    assert rows["MDVPose"]["released_rank"] == 1 and rows["MDVPose"]["two_view_rank"] == 4
+    assert rows["Ours (A+B)"]["released_rank"] == 4 and rows["Ours (A+B)"]["two_view_rank"] == 1
+    assert rows["Ours (A+B)"]["change_percent"] == pytest.approx(-75.0)
+    assert (rows["MDVPose"]["ours_lower_released"], rows["MDVPose"]["ours_lower_two_view"], rows["MDVPose"]["subjects_two_view"]) == (0, 2, 2)
+    table = fit3d_table(list(rows.values()))
+    assert "MDVPose & yes & 20.0 & 30.0 & +50 & 1 & 4 & 0/2 & 2/2\\\\" in table
+    assert "Ours (A+B) & no & 48.0 & 12.0 & $-$75 & 4 & 1 & -- & --\\\\" in table
+    assert "本文模型（A+B）" in fit3d_table(list(rows.values()), zh=True)

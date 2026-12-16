@@ -406,6 +406,65 @@ was scored against the new reference:
   the estimator's joint definitions their error should rise, as it did on
   the laboratory takes (15.3 to 24.9 mm), and the order should reverse.
 
+**Outcome (2026-12-16).** The cache holds 376 sequences (444,823 frames,
+none skipped; 99.8 % of the joints triangulated). The triangulated joints
+re-project into their two views with a median error of 0.81 px (95th
+percentile 3.4 px; 24 sequences, every 10th frame). PA-MPJPE in mm, 12
+joints, mean over the five folds:
+
+| Method | 3D targets | Released reference | Two-view reference | Change | Rank (released -> two-view) | Ours lower, of 8 subjects (released -> two-view) |
+|---|---|---:|---:|---:|---|---|
+| Single view A | no | 53.2 | 25.3 | -53 % | 5 -> 3 | 8 -> 8 |
+| CanonPose | no | 103.9 | 87.3 | -16 % | 6 -> 6 | 8 -> 8 |
+| Optical-axis prior alone | no | 47.6 | 13.9 | -71 % | 3 -> 1 | 2 -> 0 |
+| Ours (A+B) | no | 47.7 | 14.1 | -71 % | 4 -> 2 | -- |
+| MDVPose | yes | 21.7 | 48.1 | +122 % | 1 -> 5 | 0 -> 8 |
+| Ours, reference-supervised | yes | 25.1 | 45.7 | +82 % | 2 -> 4 | 0 -> 8 |
+
+1. **The expectation held in direction for every part.** The two-view
+   reference lowers the label-free model and its prior by 71 % and view A
+   by 53 %; the difference between fusion and a single view (18 points) is
+   smaller than on FreeMan (61 % against 34 %). Both methods trained on the
+   released reference rise (MDVPose +122 %, ours supervised +82 %), and the
+   order reverses: they move from ranks 1 and 2 to ranks 5 and 4, and the
+   label-free model has the lower error for 0 of 8 subjects against the
+   released reference and for 8 of 8 against the two-view reference.
+2. **Not anticipated in size: the two references are far apart.**
+   `pseudo-reference check --dataset fit3d` scores the two-view reference
+   itself against the released one: 45.9 mm (frame mean; median
+   44.1; subject means 39.2-61.3; 44563 frames, every 10th).
+   That is the error of the label-free model against the released
+   reference (47.7 mm). Per joint the distance is 85 and 99 mm at
+   the hips and 29-54 mm elsewhere, the pattern of different joint
+   definitions (motion-capture joint centres against the estimator's
+   keypoints), not of triangulation noise. This check is descriptive and
+   was added after the scores were seen.
+3. **Reading.** On Fit3D most of the reversal reflects joint definitions,
+   not accuracy. The label-free rows inherit the estimator's definitions
+   and are about 46 mm from the released reference whatever the fusion; the
+   supervised rows learn the released definitions and are about 46-48 mm
+   from the two-view reference. Neither column ranks the methods by
+   accuracy alone, and 14 mm is not the accuracy of the label-free model.
+   What the test adds to FreeMan and the laboratory takes is the size of
+   the effect when the reference and the inputs differ in convention.
+4. **The two-view reference again favours the prior over the model**
+   (13.9 against 14.1 mm; the model is lower for 0 of 8 subjects, against
+   2 of 8 with the released reference), as in the private column.
+5. **Paper.** Supplementary Table S30 with its own section, one sentence
+   in the same-source section of the Results and one in Methods, both
+   languages; Fig. 2b stays FreeMan only. The table and its numbers file
+   come from `pseudo-reference table --dataset fit3d`.
+
+Files: `*_pseudoref.json` next to each released-reference summary below
+`local/runs/external_published/`. The prior and view A were also scored
+against the released reference for the same run configuration
+(`internal/fit3d_v1_2_5fold_seed0/summary_{rule,face}_12joints.json`: 47.6
+and 53.2 mm, the values of the main table). CanonPose and MDVPose were
+scored with `--joints comparison12`; a first CanonPose run with the default
+joints gave the same fold values (the two-view reference has no neck
+joint) and its file was removed. Everything ran on the login node's CPU
+(model rows 7 min each, CanonPose 13 min, MDVPose 14 min).
+
 ### Cost
 
 `... cost` (GPU timing from `local/runs/external_published/cost/cost_table.json`; temporal context = frames the method reads per output):

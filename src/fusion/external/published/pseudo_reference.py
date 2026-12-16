@@ -33,7 +33,18 @@ are hashed into the sample-cache key of the training runs.) The released
 pinhole intrinsics are used, as everywhere else for Fit3D in this
 repository; against the released distortion model they move 99.5 % of the
 2D keypoints by less than 0.3 px, because the subjects stay near the image
-centre.
+centre. Once the six rows of ``FIT3D_ROWS`` are scored against both
+references,
+
+    python -m fusion external-published pseudo-reference table --dataset fit3d
+
+writes the supplementary table in both languages and the numbers quoted in
+the text, and
+
+    python -m fusion external-published pseudo-reference check --dataset fit3d
+
+scores the two-view reference itself against the released one (how far
+apart the two references are, per joint).
 """
 
 from __future__ import annotations
@@ -49,6 +60,22 @@ from common.paths import PROJECT_ROOT
 
 CACHE_ROOT = PROJECT_ROOT / "local" / "runs" / "external_published" / "pseudo_reference" / "freeman"
 FIT3D_CACHE_ROOT = PROJECT_ROOT / "local" / "runs" / "external_published" / "pseudo_reference" / "fit3d"
+#: Rows of the Fit3D comparison of the two references, fixed before any of them was scored against the two-view
+#: reference: label, trained with 3D targets, summary stem below ``external_published`` (``_pseudoref`` = two-view).
+FIT3D_ROWS = (
+    ("Single view A", False, "internal/fit3d_v1_2_5fold_seed0/summary_face_12joints"),
+    ("CanonPose", False, "canonpose/fit3d/summary_canonical_average_12joints"),
+    ("Optical-axis prior alone", False, "internal/fit3d_v1_2_5fold_seed0/summary_rule_12joints"),
+    ("Ours (A+B)", False, "model/fit3d_v1_2_5fold_seed0/summary_model_12joints"),
+    ("MDVPose", True, "mdvpose/fit3d/summary_procrustes_average_12joints"),
+    ("Ours, reference-supervised", True, "model/fit3d_v1_2_refsup_5fold_seed0/summary_model_12joints"),
+)
+OURS = "Ours (A+B)"
+TABLE_ZH = {
+    "Method": "方法", "3D targets": "3D 目标", "yes": "是", "no": "否", "Released reference": "已发布的参考", "Two-view reference": "双视角参考", "Change (%)": "变化 (%)",
+    "Rank, released": "名次，已发布参考", "Rank, two-view": "名次，双视角参考", "Ours lower, released": "本文模型更低，已发布参考", "Ours lower, two-view": "本文模型更低，双视角参考",
+    "Single view A": "单视角 A", "Optical-axis prior alone": "仅光轴先验", "Ours (A+B)": "本文模型（A+B）", "Ours, reference-supervised": "本文模型，参考监督",
+}
 
 
 def camera_matrices(camera) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -188,15 +215,138 @@ def build_fit3d(*, subjects: Sequence[str] | None = None, overrides: Sequence[st
     return manifest
 
 
+def fit3d_reference_distance(*, stride: int = 10, overrides: Sequence[str] = ()) -> dict[str, Any]:
+    """PA-MPJPE of the cached two-view reference against the released reference of Fit3D.
+
+    The two-view reference is scored as if it were a method: per frame, a
+    similarity alignment on the 12 comparison joints both references cover
+    (frames with fewer than six such joints are skipped).
+
+    Args:
+        stride: Every ``stride``-th cached frame is used.
+        overrides: Hydra overrides of the Fit3D data config.
+
+    Returns:
+        Frame mean and median, subject means and per-joint means (mm); also
+        written to ``against_released_reference.json`` in the cache.
+    """
+    import torch
+    from omegaconf import OmegaConf
+
+    from common.paths import CONFIG_ROOT
+    from fusion.benchmarks.fit3d.dataset import discover_sequences, load_reference
+    from fusion.data.fit3d import _resolve, joints3d_25_to_mhr70
+    from fusion.data.freeman import coco17_to_mhr70
+    from fusion.keypoints.config import load_skeleton_spec
+    from fusion.metrics import procrustes_align
+    from fusion.train import compose_config
+
+    from .evaluate import COMPARISON_JOINTS
+
+    options = OmegaConf.to_container(compose_config(["data=fit3d", *overrides]).data.options, resolve=True)
+    names = list(load_skeleton_spec(CONFIG_ROOT / "shared" / "skeleton_mhr70.yaml").joint_names)
+    index = [names.index(joint) for joint in COMPARISON_JOINTS]
+    found = discover_sequences(_resolve(options["dataset_root"]), split=str(options.get("split", "train")), subjects=None, actions=None)
+    sequences = {(s.subject_key, s.sequence_key): s for s in found}
+    frames: dict[str, list[np.ndarray]] = {}
+    joint_sum, joint_count = np.zeros(len(index)), np.zeros(len(index))
+    for path in sorted(FIT3D_CACHE_ROOT.glob("*/*.npz")):
+        with np.load(path) as cached:
+            ids = cached["frame_ids"][::stride]
+            two_view, valid_two = coco17_to_mhr70(cached["keypoints3d"][::stride].astype(np.float32), cached["valid"][::stride])
+        released, valid_released = joints3d_25_to_mhr70(load_reference(sequences[(path.parent.name, path.stem)].reference_path)[ids])
+        valid = torch.from_numpy(np.asarray(valid_two)[:, index] & np.asarray(valid_released)[:, index])
+        keep = valid.sum(dim=1) >= 6
+        source = torch.nan_to_num(torch.from_numpy(np.asarray(two_view)[:, index]).float())[keep]
+        target = torch.nan_to_num(torch.from_numpy(np.asarray(released)[:, index]).float())[keep]
+        valid = valid[keep]
+        error = ((procrustes_align(source, target, valid) - target).norm(dim=-1) * valid).numpy() * 1000.0
+        count = valid.numpy().sum(axis=1)
+        frames.setdefault(path.parent.name, []).append(error.sum(axis=1) / count)
+        joint_sum += error.sum(axis=0)
+        joint_count += valid.numpy().sum(axis=0)
+    pooled = np.concatenate([np.concatenate(values) for values in frames.values()])
+    result = {
+        "frames": int(pooled.size), "stride": stride, "joints": list(COMPARISON_JOINTS), "frame_mean_mm": float(pooled.mean()), "frame_median_mm": float(np.median(pooled)),
+        "subject_mean_mm": {subject: float(np.concatenate(values).mean()) for subject, values in frames.items()},
+        "per_joint_mm": {joint: float(value) for joint, value in zip(COMPARISON_JOINTS, joint_sum / joint_count)},
+    }
+    (FIT3D_CACHE_ROOT / "against_released_reference.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    print(f"[pseudo-reference] two-view against released reference: {result['frame_mean_mm']:.1f} mm (median {result['frame_median_mm']:.1f}) over {result['frames']} frames; per joint "
+          + ", ".join(f"{joint} {value:.0f}" for joint, value in result["per_joint_mm"].items()))
+    return result
+
+
+def fit3d_comparison(root: Path | None = None) -> list[dict[str, Any]]:
+    """Every row of ``FIT3D_ROWS`` against the released and the two-view reference.
+
+    Returns:
+        One dict per row: fold-mean PA-MPJPE (mm) and its rank under each
+        reference, the relative change, and the number of subjects for whom
+        our label-free model has the lower error under each reference.
+    """
+    root = root or PROJECT_ROOT / "local" / "runs" / "external_published"
+    loaded = {}
+    for label, _, stem in FIT3D_ROWS:
+        loaded[label] = [json.loads((root / f"{stem}{tag}.json").read_text(encoding="utf-8")) for tag in ("", "_pseudoref")]
+    rows = []
+    for label, supervised, _ in FIT3D_ROWS:
+        released, two_view = (1000.0 * payload["summary"]["pa_mpjpe_mean"] for payload in loaded[label])
+        row = {"method": label, "targets_3d": supervised, "released_mm": released, "two_view_mm": two_view, "change_percent": 100.0 * (two_view / released - 1.0)}
+        for key, ours, other in zip(("released", "two_view"), loaded[OURS], loaded[label]):
+            subjects = sorted(set(ours["per_subject"]) & set(other["per_subject"]))
+            row[f"subjects_{key}"] = len(subjects)
+            row[f"ours_lower_{key}"] = sum(ours["per_subject"][s]["pa_mpjpe"] < other["per_subject"][s]["pa_mpjpe"] for s in subjects)
+        rows.append(row)
+    for key in ("released", "two_view"):
+        for rank, index in enumerate(np.argsort([row[f"{key}_mm"] for row in rows]), start=1):
+            rows[int(index)][f"{key}_rank"] = rank
+    return rows
+
+
+def fit3d_table(rows: Sequence[dict[str, Any]], *, zh: bool = False) -> str:
+    """The comparison as a booktabs ``tabular`` (English, or Chinese with ``zh``)."""
+    word = (lambda text: TABLE_ZH.get(text, text)) if zh else (lambda text: text)
+    header = ["Method", "3D targets", "Released reference", "Two-view reference", "Change (%)", "Rank, released", "Rank, two-view", "Ours lower, released", "Ours lower, two-view"]
+    lines = ["\\begin{tabular}{llrrrrrrr}", "\\toprule", " & ".join(word(h).replace("%", "\\%") for h in header) + "\\\\", "\\midrule"]
+    for index, row in enumerate(rows):
+        if index and row["targets_3d"] != rows[index - 1]["targets_3d"]:
+            lines.append("\\midrule")
+        lower = ["--", "--"] if row["method"] == OURS else [f"{row[f'ours_lower_{key}']}/{row[f'subjects_{key}']}" for key in ("released", "two_view")]
+        change = f"{row['change_percent']:+.0f}".replace("-", "$-$")
+        cells = [word(row["method"]), word("yes" if row["targets_3d"] else "no"), f"{row['released_mm']:.1f}", f"{row['two_view_mm']:.1f}", change, str(row["released_rank"]), str(row["two_view_rank"]), *lower]
+        lines.append(" & ".join(cells) + "\\\\")
+    return "\n".join([*lines, "\\bottomrule", "\\end{tabular}"]) + "\n"
+
+
+def write_fit3d_table(paper: Path) -> list[dict[str, Any]]:
+    """Write ``tables/fit3d_two_view_reference.tex`` in both languages and the numbers next to the English one."""
+    rows = fit3d_comparison()
+    for zh, folder in ((False, paper / "scientific_report_initial" / "tables"), (True, paper / "zh" / "tables")):
+        (folder / "fit3d_two_view_reference.tex").write_text(fit3d_table(rows, zh=zh), encoding="utf-8")
+    (paper / "scientific_report_initial" / "tables" / "fit3d_two_view_reference.json").write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
+    for row in rows:
+        print(f"[pseudo-reference] {row['method']:28s} released {row['released_mm']:6.1f} mm (#{row['released_rank']})  two-view {row['two_view_mm']:6.1f} mm (#{row['two_view_rank']})  {row['change_percent']:+5.0f} %"
+              f"  ours lower {row['ours_lower_released']}/{row['subjects_released']} -> {row['ours_lower_two_view']}/{row['subjects_two_view']}")
+    return rows
+
+
 def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - thin CLI
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=("build",))
+    parser.add_argument("action", choices=("build", "table", "check"))
+    parser.add_argument("--paper", type=Path, default=PROJECT_ROOT.parent / "paper", help="directory with scientific_report_initial/ and zh/ (table)")
     parser.add_argument("--dataset", default="freeman", choices=("freeman", "fit3d"))
     parser.add_argument("--benchmark-root", type=Path, default=None)
     parser.add_argument("--subjects", nargs="*", default=None)
     parser.add_argument("--scale-to-m", type=float, default=0.01)
     args = parser.parse_args(list(argv) if argv is not None else None)
-    if args.dataset == "fit3d":
+    if args.action in ("table", "check") and args.dataset != "fit3d":
+        parser.error(f"'{args.action}' is implemented for Fit3D (the FreeMan comparison is Fig. 2b)")
+    if args.action == "table":
+        write_fit3d_table(args.paper)
+    elif args.action == "check":
+        fit3d_reference_distance()
+    elif args.dataset == "fit3d":
         build_fit3d(subjects=args.subjects)
     else:
         build_freeman(args.benchmark_root, subjects=[int(s) for s in args.subjects] if args.subjects else None, scale_to_m=args.scale_to_m)

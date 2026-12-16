@@ -446,8 +446,9 @@ def make_parser() -> argparse.ArgumentParser:
     ct = sub.add_parser("cost", help="parameter counts, inference time and method requirements")
     ct.add_argument("--device", default="cuda")
     ct.add_argument("--repeats", type=int, default=20)
-    pr = sub.add_parser("pseudo-reference", help="build the two-view triangulated reference of FreeMan or Fit3D")
-    pr.add_argument("action", choices=("build",))
+    pr = sub.add_parser("pseudo-reference", help="build the two-view triangulated reference of FreeMan or Fit3D; table = the Fit3D comparison for the paper; check = its distance to the released reference")
+    pr.add_argument("action", choices=("build", "table", "check"))
+    pr.add_argument("--paper", type=Path, default=None, help="paper directory (table; default: ../paper)")
     pr.add_argument("--dataset", default="freeman", choices=("freeman", "fit3d"))
     pr.add_argument("--benchmark-root", type=Path, default=None)
     pr.add_argument("--subjects", nargs="*", default=None, help="FreeMan subject numbers or Fit3D subject keys (s03 ...)")
@@ -534,6 +535,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             argv2 += ["--benchmark-root", str(args.benchmark_root)]
         if args.subjects:
             argv2 += ["--subjects", *[str(s) for s in args.subjects]]
+        if args.paper:
+            argv2 += ["--paper", str(args.paper)]
         return pseudo_main(argv2)
     if args.method == "analysis":
         from .analysis_rows import main as analysis_main
