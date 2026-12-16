@@ -674,7 +674,8 @@ Results: [`lab_validation_results_2026-12-15.md`](lab_validation_results_2026-12
     * Reporting in the paper: the laboratory columns of main Table 3 use
       the leave-one-participant-out models as fixed in item 27. Both sets
       of weights with intervals and counts are two blocks of the existing
-      Supplementary Table S9 instead of a table of their own, because the
+      supplementary table of ablation statistics (S7 after the supplement
+      was reordered that day, S9 before) instead of a table of their own, because the
       author asked for a shorter supplement on the same day; like the other
       blocks of that table they show levels 0 and 2, and level 1 is in the
       results document only. The caption sentence that the laboratory takes

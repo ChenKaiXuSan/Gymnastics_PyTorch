@@ -354,7 +354,11 @@ mean over participants of each participant's mean absolute error.
       `local/runs/external_published/corruption/lab_v1_2_<preset>_loso_seed0`
       and `.../lab_transfer_gymnastics_v1_2_<preset>_5fold_seed0`. In the
       paper: the laboratory columns of Table 3 (leave-one-participant-out
-      models) and the two laboratory blocks of Supplementary Table S9.
+      models) and the two laboratory blocks of Supplementary Table S7.
+      The supplement was reordered on 2026-12-16 after this finding was
+      written; the supplementary table numbers quoted in findings 15 to 20
+      are the earlier ones (mapping in the paper's
+      `scientific_report_initial/README.md`).
 
 ## Limits
 
