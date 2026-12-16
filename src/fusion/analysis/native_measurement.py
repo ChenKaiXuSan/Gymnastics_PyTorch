@@ -22,7 +22,7 @@ CORE = tuple(MHR70_INDEX[n] for n in ('left-hip', 'right-hip', 'left-shoulder', 
 METRICS = ('rom_deg', 'speed_p95_deg_s', 'log_jerk')
 VARIANTS = ('face', 'side', 'rule', 'model')
 PROTOCOL = {
-    'version': 2, 'primary': 'native', 'sensitivity': ['decimate2', 'savgol100ms'],
+    'version': 3, 'primary': 'native', 'sensitivity': ['decimate2', 'savgol100ms'],
     'angle': 'cohort canonical x-z shoulder versus pelvis angle',
     'reference_frame': 'independently canonicalized using its own hips and shoulder midpoint',
     'minimum_valid_frames': 60, 'minimum_valid_fraction': .8,
@@ -30,11 +30,26 @@ PROTOCOL = {
     'maximum_omitted_time_fraction': .1,
     'metrics': {'rom_deg': 'Q95-Q05', 'speed_p95_deg_s': 'P95 abs(np.gradient(theta,t))',
                 'log_jerk': 'cohort angular_jerk; natural log, dimensionless'},
-    'time_grid': 'native per dataset, not a shared assumed fps',
+    'time_grid': 'FreeMan 30FPS subset at 30 Hz for descriptors only; otherwise native timestamps',
     'comparison_family': '3 metrics x full model versus face, side, rule = 9 tests per dataset',
     'statistics': 'subject means; 10000 subject bootstrap samples seed 0; two-sided Wilcoxon; Holm',
     'duplicates': 'one physical cycle once; average overlapping residual predictions before interpolation',
 }
+
+
+def descriptor_times(dataset: str, timestamps: np.ndarray) -> np.ndarray:
+    """Use the FreeMan 30FPS subset clock after prediction and interpolation.
+
+    The MP4 time base can be 25 Hz. Rescale intervals rather than replacing
+    them with a uniform grid, so omitted frames still trigger gap checks.
+    """
+    if dataset != 'freeman' or len(timestamps) < 2:
+        return timestamps
+    times = np.asarray(timestamps, dtype=np.float64)
+    dt = np.median(np.diff(times))
+    if not (np.isclose(dt, 1 / 25) or np.isclose(dt, 1 / 30)):
+        raise ValueError(f'unexpected FreeMan frame interval {dt} in the 30FPS subset')
+    return (times - times[0]) / (30 * dt)
 
 
 def interpolate_cycle_residual(native_times, native_bounds, phase_times, phase_bounds, residual):
@@ -246,9 +261,11 @@ def evaluate_native(dataset: str, run_dir: Path, output: Path, *, device='cuda',
                 if not native.reference_canonical:
                     ref, ref_valid, _ = canonicalize_view(ref,ref_valid)
                 poses['reference'], masks['reference'] = ref, ref_valid
+            measurement_times = descriptor_times(dataset, native.timestamps)
             coverage.append({'fold':fold.stem,'subject':subject,'sequence':native.sequence_id,
                 'native_frames':native.num_frames,'cycles':len(native.cycle_bounds),
-                'median_dt':float(np.median(np.diff(native.timestamps))), 'reference':native.reference is not None})
+                'input_median_dt':float(np.median(np.diff(native.timestamps))),
+                'median_dt':float(np.median(np.diff(measurement_times))), 'reference':native.reference is not None})
             for cycle, (n0,n1) in enumerate(native.cycle_bounds):
                 identity = (dataset,subject,native.sequence_id,cycle)
                 if identity in seen_cycles:
@@ -262,7 +279,7 @@ def evaluate_native(dataset: str, run_dir: Path, output: Path, *, device='cuda',
                 for name in poses:
                     common &= masks[name][n0:n1][:,CORE].all(1)
                     common &= np.isfinite(poses[name][n0:n1][:,CORE]).all((1,2))
-                t = native.timestamps[n0:n1]
+                t = measurement_times[n0:n1]
                 for protocol in ('native','decimate2','savgol100ms'):
                     try:
                         values = {name:cycle_descriptors(p[n0:n1],t,common,protocol=protocol) for name,p in poses.items()}

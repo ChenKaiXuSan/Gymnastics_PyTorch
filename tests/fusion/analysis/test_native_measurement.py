@@ -122,3 +122,30 @@ def test_nonuniform_timestamps_without_a_long_gap_remain_supported():
     nonuniform = 2 * (t / 2) ** 1.2
     values = cycle_descriptors(p, nonuniform, valid)
     assert all(np.isfinite(value) for value in values.values())
+
+
+@pytest.mark.parametrize("protocol", ["native", "decimate2", "savgol100ms"])
+def test_freeman_time_correction_only_rescales_speed(protocol):
+    from fusion.analysis.native_measurement import descriptor_times
+
+    points, _, valid = motion()
+    t = np.arange(len(points)) / 25
+    corrected = descriptor_times("freeman", t)
+    np.testing.assert_allclose(corrected, np.arange(len(t)) / 30)
+    np.testing.assert_allclose(descriptor_times("freeman", corrected), corrected)
+    np.testing.assert_allclose(t, np.arange(len(t)) / 25)
+    assert descriptor_times("fit3d", t) is t
+    old = cycle_descriptors(points, t, valid, protocol=protocol)
+    new = cycle_descriptors(points, corrected, valid, protocol=protocol)
+    assert new["speed_p95_deg_s"] == pytest.approx(old["speed_p95_deg_s"] * 1.2)
+    for key in ("rom_deg", "log_jerk"):
+        assert new[key] == pytest.approx(old[key])
+
+
+def test_freeman_preserves_gaps_and_rejects_unexpected_rates():
+    from fusion.analysis.native_measurement import descriptor_times
+
+    frames = np.array([0, 1, 2, 4, 5])
+    np.testing.assert_allclose(descriptor_times("freeman", frames / 25), frames / 30)
+    with pytest.raises(ValueError, match="frame interval"):
+        descriptor_times("freeman", frames / 60)
