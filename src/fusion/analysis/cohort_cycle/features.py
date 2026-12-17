@@ -71,11 +71,14 @@ class CycleFeatures:
     values: Mapping[str, float | None]
 
 
-# Phase curves (``phase_curves.npz``) are oriented by the body frame: the raw
-# sign of the pelvis-to-shoulder angle, the same for every cycle, with the
-# lagging-wrist curve taken from the wrist that lags positive rotation (the
-# right wrist). Until 2026-12-17 they used each cycle's dominant-excursion
-# sign, which flips almost at random when the two excursions are nearly equal.
+# Phase curves (``phase_curves.npz``) and the two orientation-dependent
+# descriptors (peak-rotation phase, wrist lead) are oriented by the body frame:
+# the raw sign of the pelvis-to-shoulder angle, the same for every cycle, with
+# the lagging wrist taken as the wrist that lags positive rotation (the right
+# wrist). Until 2026-12-17 they used each cycle's dominant-excursion sign,
+# which flips almost at random when the two excursions are nearly equal
+# (docs/research/phase_curve_body_frame_2026-12-17.md and
+# docs/research/descriptor_body_frame_2026-12-17.md).
 PHASE_CURVE_ORIENTATION = "body_frame"
 BODY_FRAME_DIRECTION = 1
 
@@ -183,7 +186,13 @@ def compute_core_scalars(
     *,
     direction_sign: int,
 ) -> dict[str, float | None]:
-    """Compute the seven per-cycle core scalars before repeatability."""
+    """Compute the seven per-cycle core scalars before repeatability.
+
+    ``theta`` and ``omega`` are oriented by ``direction_sign`` (body-frame
+    signal times the sign), which leaves range, speed and jerk unchanged. The
+    peak phase and the wrist lead use the body frame: ``theta *
+    direction_sign`` and the right wrist.
+    """
     angle = np.unwrap(np.asarray(theta, dtype=np.float64))
     angular_velocity = np.asarray(omega, dtype=np.float64)
     time = np.asarray(timestamps, dtype=np.float64)
@@ -199,11 +208,11 @@ def compute_core_scalars(
         raise ValueError("direction sign must be -1 or 1")
 
     tilt = trunk_tilt_trajectory(points)
-    wrist_angle = wrist_lead_trajectory(points, direction_sign)
+    wrist_angle = wrist_lead_trajectory(points, BODY_FRAME_DIRECTION)
 
     return {
         **trunk_motion_scalars(angle, angular_velocity, time),
-        "peak_rotation_phase": peak_rotation_phase(angle),
+        "peak_rotation_phase": peak_rotation_phase(angle * direction_sign),
         "trunk_tilt_p95": float(np.quantile(np.abs(tilt), 0.95)),
         "wrist_lead_p95": float(
             np.quantile(np.abs(wrist_angle), 0.95)
@@ -229,12 +238,19 @@ def leave_one_cycle_out_repeatability(
     return errors
 
 
-def peak_rotation_phase(theta: np.ndarray) -> float:
-    """Return normalized phase of maximum absolute median-centred rotation."""
-    angle = np.asarray(theta, dtype=np.float64)
+def peak_rotation_phase(theta_body: np.ndarray) -> float:
+    """Return the normalized phase of the body-frame rotation minimum.
+
+    Cycles start at the same extreme of the right-wrist azimuth, so the
+    body-frame rotation starts and ends near its positive extreme and the
+    minimum is the one extreme inside the cycle. Until 2026-12-17 this was the
+    phase of the largest absolute median-centred deviation, which depends on
+    which of two near-equal excursions is larger.
+    """
+    angle = np.asarray(theta_body, dtype=np.float64)
     if angle.ndim != 1 or len(angle) < 2 or not np.all(np.isfinite(angle)):
         raise ValueError("peak phase requires a finite 1D trajectory")
-    peak_index = int(np.argmax(np.abs(angle - np.median(angle))))
+    peak_index = int(np.argmin(angle))
     return peak_index / float(len(angle) - 1)
 
 
@@ -501,9 +517,10 @@ def extract_publication_features(
                     # Phase curves keep the body-frame sign, the same for
                     # every cycle (cycles start at the same extreme of the
                     # right-wrist azimuth), so that curves can be pooled and
-                    # compared across participants. The scalar descriptors
-                    # above and the peak phase below keep the dominant-
-                    # excursion orientation of ``align_rotation_direction``.
+                    # compared across participants. Range, speed and jerk
+                    # above use the oriented signal, which leaves them
+                    # unchanged; the peak phase below and the wrist lead use
+                    # the body frame.
                     theta_phase = phase_normalize(
                         np.unwrap(theta_clean),
                         timestamps,
@@ -533,13 +550,7 @@ def extract_publication_features(
                         points=phase_points,
                     )
                     scalar_values["peak_rotation_phase"] = (
-                        peak_rotation_phase(
-                            phase_normalize(
-                                aligned_theta,
-                                timestamps,
-                                points=phase_points,
-                            )
-                        )
+                        peak_rotation_phase(theta_phase)
                     )
                     values.update(scalar_values)
                     phase_index = len(phase_records)

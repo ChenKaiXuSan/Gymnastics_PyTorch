@@ -122,4 +122,72 @@ values stay byte-identical. There is no tunable setting.
 
 ## Deviations and results
 
-(Filled in after the run.)
+Run on 2026-12-17 after commit 35acf84, in the order of the procedure.
+
+Acceptance checks:
+
+* Tests: the cohort-cycle tests and `test_native_measurement` pass (58).
+* `features`: passed. `qc_exclusions.csv`, `qc_summary.json` and
+  `phase_curves.npz` are byte-identical for all four sources;
+  `cycle_features.csv` differs only in the two columns and
+  `person_features.csv` only in their `_median`, `_mad` and `_slope` columns;
+  the manifests differ only in output hashes.
+* `analyze`: passed. `phase_clusters.csv`, `exploratory_fdr.csv` and
+  `sensitivity_exclusions.csv` are identical; elsewhere only the rows of the
+  two descriptors and the Holm-adjusted columns changed.
+* `within_person_report`: the other six descriptors differ by at most 8e-14
+  (refit noise).
+* `assessment_report`: `precision.csv` and the table rows are identical, and
+  `group_vs_reference.csv` differs only at about 1e-12. `physical_effects.csv`
+  lists all eight descriptors, so its rows for the two descriptors and its
+  Holm-adjusted columns changed (deviation from "must be unchanged", which
+  had overlooked that this file is not restricted to the three assessed
+  descriptors).
+* The outputs in `local/runs/cohort_cycle/v1_2` were replaced after the
+  previous files were archived with the paper sources.
+
+Results (primary source, older adults versus students):
+
+| | Peak phase | Wrist lead |
+|---|---|---|
+| Participant medians (IQR) | 0.42 (0.40-0.44) / 0.43 (0.41-0.43); none above 0.70 | 2.49 (2.34-2.61) / 2.22 (2.04-2.42) rad |
+| Mid-session cohort effect | -0.003, standardised -0.06, p_Holm 0.52 | +0.25 rad (0.17 to 0.33), standardised +0.89, p_Holm 5.4e-9 |
+| Same effect on view A, view B, no residual | not significant | +0.70, +0.75, +0.88; p_Holm (within source) at most 1.3e-5 |
+| ICC(1,1) | 0.04 (-0.04 to 0.31) / 0.28 (0.15 to 0.41) | 0.86 (0.79 to 0.91) / 0.86 (0.81 to 0.89) |
+| Median MAD | 0.010 / 0.010, p_Holm 1 | 0.034 / 0.055 rad, p_Holm 0.0008 |
+| First-to-last-cycle change | +0.004 / +0.001 | -0.050 rad (-0.078 to -0.022, uncorrected p 0.0004) / -0.023 (p 0.17) |
+| Interaction p_Holm | 1 | 1 |
+
+Unchanged descriptors, Holm-adjusted (primary source): rotation range 0.52,
+angular speed 0.0086, jerk 0.035, tilt 0.035, cycle duration 0.21,
+repeatability 0.47; all within the stated bounds, and no change of
+significance.
+
+Expectations met: the peak-phase medians lie near the curve minimum with no
+participant above 0.70, and its contrast vanished; the student wrist-lead
+interquartile range narrowed (0.38 against 0.54 rad); the wrist-lead ICC rose
+to 0.86 in both cohorts; the six unchanged descriptors behaved as stated.
+
+Deviations:
+
+1. Wrist lead lies at 2.2-2.5 rad, not near 3 rad. The old values near 3 rad
+   came from the left wrist, whose angle from the pelvis lateral axis is near
+   pi at rest and which the old rule used in the flipped cycles (82% of older
+   adults' and 62% of students' cycles); the right wrist is near 0 at rest.
+2. The wrist-lead contrast grew (+0.89 against +0.57) instead of shrinking,
+   and holds on both single views and without the residual. Like the peak
+   phase, it has no measurement check against a reference.
+3. The peak-phase ICC fell in older adults (0.04) instead of rising; in
+   students it stayed at 0.28.
+4. The peak-phase mixed model kept the random intercept only: its
+   random-slope fit was singular or unconverged in the primary and the
+   no-fold models (fallback of the existing analysis code).
+5. Sensitivity sources: with the new wrist-lead p value in its Holm family,
+   angular speed on view B alone moved from p_Holm 0.043 to 0.051, so its
+   marker in the pose-source panel of the cohort figure is now open. The
+   bounds above were stated for the primary source only.
+
+Reporting: as fixed above. The paper reports these values in the cohort
+section and its figure; in the same revision the supplementary cohort tables
+were removed, and the Methods carry the disclosure (shares of flipped cycles,
+the two wrists' rest angles) and the random-intercept note.

@@ -88,9 +88,9 @@ def main(output: Path = RUN_ROOT / "within_person") -> None:
 LABELS = {
     "trunk_axial_rotation_rom": ("Axial rotation range ($^{\\circ}$)", "轴向旋转范围（$^{\\circ}$）"),
     "angular_speed_p95": ("Angular speed, P95 ($^{\\circ}$/s)", "角速度，P95（$^{\\circ}$/s）"),
-    "peak_rotation_phase": ("Phase of peak rotation$^{\\dagger}$", "旋转峰值相位$^{\\dagger}$"),
+    "peak_rotation_phase": ("Phase of peak rotation", "旋转峰值相位"),
     "trunk_tilt_p95": ("Trunk tilt, P95 ($^{\\circ}$)", "躯干倾斜，P95（$^{\\circ}$）"),
-    "wrist_lead_p95": ("Wrist lead, P95 (rad)$^{\\dagger}$", "腕部领先，P95（rad）$^{\\dagger}$"),
+    "wrist_lead_p95": ("Wrist lead, P95 (rad)", "腕部领先，P95（rad）"),
     "cycle_duration": ("Cycle duration (s)", "周期时长（s）"),
     "log_dimensionless_angular_jerk": ("Log dimensionless jerk", "对数无量纲急动度"),
     "whole_body_repeatability": ("Whole-body repeatability", "全身可重复性"),

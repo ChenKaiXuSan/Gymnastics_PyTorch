@@ -58,9 +58,31 @@ def test_core_scalars_recover_known_rom_speed_tilt_and_duration():
     assert values["wrist_lead_p95"] == pytest.approx(np.pi / 4.0)
 
 
-def test_peak_rotation_phase_uses_absolute_deviation_from_cycle_median():
-    """Peak phase must represent the dominant excursion, not signed maximum."""
+def test_peak_phase_and_wrist_lead_do_not_depend_on_the_orientation_sign():
+    """Flipping a cycle must not move its peak phase or change the wrist."""
+    timestamps = np.linspace(0.0, 2.0, 101)
+    theta = np.where(np.arange(101) < 40, 0.5, -0.5)
+    theta[30] = 1.0  # larger positive excursion
+    theta[70] = -0.8
+    omega = np.gradient(theta, timestamps)
+    points = _upright_pose(101)
+    points[:, 62] = points[:, 41] + np.array([0.3, 0.0, 0.1])
+    body = compute_core_scalars(
+        theta, omega, timestamps, points, direction_sign=1
+    )
+    flipped = compute_core_scalars(
+        -theta, -omega, timestamps, points, direction_sign=-1
+    )
+
+    assert body["peak_rotation_phase"] == pytest.approx(0.70)
+    assert flipped["peak_rotation_phase"] == body["peak_rotation_phase"]
+    assert flipped["wrist_lead_p95"] == body["wrist_lead_p95"]
+
+
+def test_peak_rotation_phase_is_the_body_frame_minimum():
+    """Peak phase is the signed minimum, not the largest absolute excursion."""
     theta = np.zeros(101)
+    theta[20] = 3.0
     theta[73] = -2.0
     assert peak_rotation_phase(theta) == pytest.approx(0.73)
 
@@ -287,7 +309,7 @@ def test_phase_curves_keep_the_body_frame_sign(tmp_path: Path):
     assert phase["omega"][0][:10].mean() > 0.0
     cycles = pd.read_csv(output / "cycle_features.csv")
     assert cycles["peak_rotation_phase"].iloc[0] == pytest.approx(
-        peak_rotation_phase(-expected)
+        float(np.argmin(expected)) / 100.0
     )
     manifest = (output / "feature_manifest.json").read_text(encoding="utf-8")
     assert '"phase_curve_orientation": "body_frame"' in manifest
