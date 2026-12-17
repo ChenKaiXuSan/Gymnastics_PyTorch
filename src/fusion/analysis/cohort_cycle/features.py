@@ -18,7 +18,6 @@ from common.skeletons import MHR70_INDEX
 from .cohorts import sha256_file
 from .joints import MAJOR_JOINT_INDICES
 from .preprocess import (
-    align_rotation_direction,
     normalized_cycle_positions,
     phase_normalize,
 )
@@ -71,16 +70,15 @@ class CycleFeatures:
     values: Mapping[str, float | None]
 
 
-# Phase curves (``phase_curves.npz``) and the two orientation-dependent
-# descriptors (peak-rotation phase, wrist lead) are oriented by the body frame:
-# the raw sign of the pelvis-to-shoulder angle, the same for every cycle, with
-# the lagging wrist taken as the wrist that lags positive rotation (the right
-# wrist). Until 2026-12-17 they used each cycle's dominant-excursion sign,
-# which flips almost at random when the two excursions are nearly equal
+# Every cycle keeps the body-frame sign: the raw sign of the pelvis-to-shoulder
+# angle, the same for every cycle, and the wrist lead always uses the right
+# wrist. Until 2026-12-17 each cycle was flipped so that its larger
+# median-centred excursion was positive, which flips almost at random when the
+# two excursions are nearly equal; the phase curves, the peak-rotation phase
+# and the wrist lead depended on that sign (range, speed and jerk do not)
 # (docs/research/phase_curve_body_frame_2026-12-17.md and
 # docs/research/descriptor_body_frame_2026-12-17.md).
 PHASE_CURVE_ORIENTATION = "body_frame"
-BODY_FRAME_DIRECTION = 1
 
 
 def axial_rotation_from_pose(kpts_body: np.ndarray) -> np.ndarray:
@@ -183,15 +181,11 @@ def compute_core_scalars(
     omega: np.ndarray,
     timestamps: np.ndarray,
     kpts_body: np.ndarray,
-    *,
-    direction_sign: int,
 ) -> dict[str, float | None]:
     """Compute the seven per-cycle core scalars before repeatability.
 
-    ``theta`` and ``omega`` are oriented by ``direction_sign`` (body-frame
-    signal times the sign), which leaves range, speed and jerk unchanged. The
-    peak phase and the wrist lead use the body frame: ``theta *
-    direction_sign`` and the right wrist.
+    ``theta`` and ``omega`` are the body-frame axial rotation and its rate;
+    the wrist lead uses the right wrist.
     """
     angle = np.unwrap(np.asarray(theta, dtype=np.float64))
     angular_velocity = np.asarray(omega, dtype=np.float64)
@@ -204,15 +198,13 @@ def compute_core_scalars(
         or points.shape != (len(angle), 70, 3)
     ):
         raise ValueError("core feature arrays have incompatible shapes")
-    if direction_sign not in {-1, 1}:
-        raise ValueError("direction sign must be -1 or 1")
 
     tilt = trunk_tilt_trajectory(points)
-    wrist_angle = wrist_lead_trajectory(points, BODY_FRAME_DIRECTION)
+    wrist_angle = wrist_lead_trajectory(points)
 
     return {
         **trunk_motion_scalars(angle, angular_velocity, time),
-        "peak_rotation_phase": peak_rotation_phase(angle * direction_sign),
+        "peak_rotation_phase": peak_rotation_phase(angle),
         "trunk_tilt_p95": float(np.quantile(np.abs(tilt), 0.95)),
         "wrist_lead_p95": float(
             np.quantile(np.abs(wrist_angle), 0.95)
@@ -270,18 +262,16 @@ def trunk_tilt_trajectory(kpts_body: np.ndarray) -> np.ndarray:
     return np.arccos(np.clip(trunk[:, 1] / norm, -1.0, 1.0))
 
 
-def wrist_lead_trajectory(
-    kpts_body: np.ndarray,
-    direction_sign: int,
-) -> np.ndarray:
-    """Lagging-wrist wrapping angle relative to the pelvis lateral axis.
+def wrist_lead_trajectory(kpts_body: np.ndarray) -> np.ndarray:
+    """Right-wrist wrapping angle relative to the pelvis lateral axis.
 
-    The existing analysis convention maps positive/CCW rotation to the right
-    lagging wrist and negative/CW rotation to the left lagging wrist. Indices
-    come from the canonical MHR70 names (right wrist 41, left wrist 62).
+    The horizontal angle between the right wrist (from the hip centre) and
+    the left-to-right hip axis: near 0 at rest, growing as the wrist wraps
+    around the body. Until 2026-12-17 the left wrist was used for cycles
+    flipped by the dominant-excursion rule.
     """
     points = np.asarray(kpts_body, dtype=np.float64)
-    wrist_index = RIGHT_WRIST if direction_sign > 0 else LEFT_WRIST
+    wrist_index = RIGHT_WRIST
     hip_center = 0.5 * (
         points[:, LEFT_HIP] + points[:, RIGHT_HIP]
     )
@@ -504,25 +494,19 @@ def extract_publication_features(
                             omega,
                             signal_valid,
                         )
-                    aligned_theta, direction_sign = align_rotation_direction(
-                        np.unwrap(theta_clean)
-                    )
+                    theta_body = np.unwrap(theta_clean)
                     scalar_values = compute_core_scalars(
-                        aligned_theta,
-                        omega_clean * direction_sign,
+                        theta_body,
+                        omega_clean,
                         timestamps,
                         kpts_clean,
-                        direction_sign=direction_sign,
                     )
-                    # Phase curves keep the body-frame sign, the same for
-                    # every cycle (cycles start at the same extreme of the
+                    # Everything keeps the body-frame sign, the same for every
+                    # cycle (cycles start at the same extreme of the
                     # right-wrist azimuth), so that curves can be pooled and
-                    # compared across participants. Range, speed and jerk
-                    # above use the oriented signal, which leaves them
-                    # unchanged; the peak phase below and the wrist lead use
-                    # the body frame.
+                    # compared across participants.
                     theta_phase = phase_normalize(
-                        np.unwrap(theta_clean),
+                        theta_body,
                         timestamps,
                         points=phase_points,
                     )
@@ -537,10 +521,7 @@ def extract_publication_features(
                         points=phase_points,
                     )
                     wrist_phase = phase_normalize(
-                        wrist_lead_trajectory(
-                            kpts_clean,
-                            BODY_FRAME_DIRECTION,
-                        ),
+                        wrist_lead_trajectory(kpts_clean),
                         timestamps,
                         points=phase_points,
                     )

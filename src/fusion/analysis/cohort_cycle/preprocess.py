@@ -33,20 +33,6 @@ def phase_normalize(
     return normalized.reshape((points, *data.shape[1:]))
 
 
-def align_rotation_direction(
-    theta: np.ndarray,
-) -> tuple[np.ndarray, int]:
-    """Orient the dominant median-centred axial excursion positively."""
-    values = np.asarray(theta, dtype=np.float64)
-    if values.ndim != 1 or not np.all(np.isfinite(values)):
-        raise ValueError("axial rotation must be one finite trajectory")
-    centred = values - np.median(values)
-    positive = float(np.max(centred))
-    negative = abs(float(np.min(centred)))
-    sign = 1 if positive >= negative else -1
-    return values * sign, sign
-
-
 def normalized_cycle_positions(count: int) -> np.ndarray:
     """Map ordered repetitions from first=0 to last=1."""
     if count < 1:

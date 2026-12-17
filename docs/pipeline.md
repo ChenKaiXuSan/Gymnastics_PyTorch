@@ -212,10 +212,9 @@ python -m fusion train data=gymnastics data.fold_json=src/configs/fusion/folds/g
 
 ```bash
 python -m fusion.analysis.reports.generate_results_report   # 三角化质量报告
-python -m fusion analyze                                    # 融合与伪真值比较
 ```
 
-报告输出在 `local/runs/analysis/triangulated_results/` 和 `local/runs/analysis/`；融合评估的
+报告输出在 `local/runs/analysis/triangulated_results/`；融合评估的
 MPJPE、median、p95 和最大误差位于 `local/runs/fuse_experiments/metrics_by_person.csv` 和
 `metrics_by_joint.csv`。
 

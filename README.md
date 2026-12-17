@@ -30,7 +30,7 @@ src/
 │   ├── external/       #    external baselines: model.py = published architectures on our contract (python -m fusion train model=external_*)
 │   │                   #                       published/ = the authors' own code, trained per fold (python -m fusion external-published)
 │   ├── benchmarks/     #    FreeMan / Unity / Fit3D                      python -m fusion benchmark-*
-│   ├── analysis/       #    metrics, reports, cohort statistics          python -m fusion analyze | cohort-cycle
+│   ├── analysis/       #    measurement, reports, cohort statistics      python -m fusion cohort-cycle
 │   └── archive/        #    frozen paper model (rotation_aware)          python -m fusion rotation-aware
 ├── common/             # shared library: paths, config helpers, MHR70 metadata, CLI dispatcher
 └── configs/            # all configuration files, one sub-directory per stage
@@ -98,9 +98,6 @@ python -m fusion train experiment=smoke
 
 # Archived paper model (reproduction only; see src/fusion/archive/README.md).
 python -m fusion rotation-aware --help
-
-# Analyze saved sequences.
-python -m fusion analyze
 
 # Calibrate cameras.
 python -m pseudo_gt calibrate

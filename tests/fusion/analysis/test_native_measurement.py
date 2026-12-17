@@ -28,7 +28,7 @@ def test_native_descriptors_match_cohort_and_physical_time():
     p, t, valid = motion()
     actual = cycle_descriptors(p, t, valid)
     theta = axial_rotation_from_pose(p)
-    old = compute_core_scalars(theta, np.gradient(theta, t), t, p, direction_sign=1)
+    old = compute_core_scalars(theta, np.gradient(theta, t), t, p)
     assert actual['rom_deg'] == pytest.approx(np.rad2deg(old['trunk_axial_rotation_rom']))
     assert actual['speed_p95_deg_s'] == pytest.approx(np.rad2deg(old['angular_speed_p95']))
     assert actual['log_jerk'] == pytest.approx(old['log_dimensionless_angular_jerk'])

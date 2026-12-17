@@ -22,7 +22,6 @@ COMMANDS = {
     "benchmark-fit3d": ("fusion.benchmarks.fit3d.cli", "main", True, "Fit3D benchmark preparation (inspect, select-views)"),
     "benchmark-lab": ("fusion.benchmarks.lab.cli", "main", True, "laboratory validation against a 10-camera reference (inputs, cycles, evaluation)"),
     "external-published": ("fusion.external.published.cli", "main", True, "published external methods run as released (strict baselines)"),
-    "analyze": ("fusion.analysis.main", "main", False, "metrics and analysis outputs of saved sequences"),
     "cohort-cycle": ("fusion.analysis.cohort_cycle.cli", "main", True, "out-of-fold cohort and repeated-cycle analysis"),
     "rotation-aware": ("fusion.archive.rotation_aware.cli", "main", True, "archived rotation-aware paper model (reproduction only)"),
 }

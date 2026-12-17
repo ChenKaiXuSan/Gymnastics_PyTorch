@@ -34,7 +34,7 @@ $GYMNASTICS_DATA_ROOT/raw/person
   -> python -m pseudo_gt triangulate
   -> $GYMNASTICS_DATA_ROOT/sam3d_triangulated/person
   -> python -m fusion deterministic
-  -> python -m fusion analyze / python -m fusion cohort-cycle / python -m fusion benchmark-*
+  -> python -m fusion cohort-cycle / python -m fusion benchmark-*
 ```
 
 Important details:
@@ -73,8 +73,7 @@ python -m pseudo_gt triangulate
 # Run the fusion experiment matrix.
 python -m fusion deterministic
 
-# Metrics, reports, and the out-of-fold cohort analysis.
-python -m fusion analyze
+# The out-of-fold cohort analysis.
 python -m fusion cohort-cycle
 ```
 
@@ -102,7 +101,7 @@ configuration tree `configs/`:
 | support | `src/fusion/external/model.py` | External *architectures* re-implemented on the model's input/output contract (VideoPose3D-style TCN, SmoothNet, MetaPose-style MLP, MUC-style weights) and trained with the same folds, windows and losses. | `python -m fusion train model=external_<name>` |
 | support | `src/fusion/external/published/` | Strict external baselines: the **authors' own code** (CanonPose, MetaPose, MHFormer, MDVPose, VideoPose3D) trained per fold on our data and scored by one evaluator; no public-checkpoint zero-shot rows in the main table. Third-party checkouts in `external/third_party/` (four git submodules plus the vendored `metapose`). | `python -m fusion external-published <method> --dataset ... --stage ...` |
 | support | `src/fusion/benchmarks/` | FreeMan, Unity and Fit3D public benchmarks (adapters, view selection, SAM3D caches, zero-shot and trained evaluation). | `python -m fusion benchmark-{freeman,freeman-train,unity,fit3d}` |
-| support | `src/fusion/analysis/` | Metrics, reports, cohort/repeated-cycle statistics, paper result tables. | `python -m fusion analyze`, `python -m fusion cohort-cycle` |
+| support | `src/fusion/analysis/` | Measurement, reports, cohort/repeated-cycle statistics, paper result tables. | `python -m fusion cohort-cycle` |
 | support | `src/common/` | Project paths, config helpers, MHR70 metadata, the shared CLI dispatcher. Library only, no entry point. | – |
 | config | `src/configs/` | `pose_estimation/`, `pseudo_gt/`, `fusion/` (Hydra tree of the model), `shared/` (MHR70 skeleton spec, fold files), `benchmarks/`, `analysis/`, `archive/` (old-model configs). | – |
 | archive | `src/fusion/archive/rotation_aware/` | Frozen paper model (2026-09-19); kept only to regenerate published tables. See `archive/README.md`. | `python -m fusion rotation-aware` |

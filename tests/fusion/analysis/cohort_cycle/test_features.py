@@ -48,7 +48,6 @@ def test_core_scalars_recover_known_rom_speed_tilt_and_duration():
         omega,
         timestamps,
         _upright_pose(101),
-        direction_sign=1,
     )
 
     assert values["trunk_axial_rotation_rom"] == pytest.approx(0.9)
@@ -58,25 +57,21 @@ def test_core_scalars_recover_known_rom_speed_tilt_and_duration():
     assert values["wrist_lead_p95"] == pytest.approx(np.pi / 4.0)
 
 
-def test_peak_phase_and_wrist_lead_do_not_depend_on_the_orientation_sign():
-    """Flipping a cycle must not move its peak phase or change the wrist."""
+def test_peak_phase_and_wrist_lead_use_the_body_frame_and_right_wrist():
+    """A larger positive excursion or a moved left wrist must change nothing."""
     timestamps = np.linspace(0.0, 2.0, 101)
     theta = np.where(np.arange(101) < 40, 0.5, -0.5)
     theta[30] = 1.0  # larger positive excursion
     theta[70] = -0.8
     omega = np.gradient(theta, timestamps)
     points = _upright_pose(101)
-    points[:, 62] = points[:, 41] + np.array([0.3, 0.0, 0.1])
-    body = compute_core_scalars(
-        theta, omega, timestamps, points, direction_sign=1
-    )
-    flipped = compute_core_scalars(
-        -theta, -omega, timestamps, points, direction_sign=-1
-    )
+    moved = points.copy()
+    moved[:, 62] = points[:, 41] + np.array([0.3, 0.0, 0.1])
+    body = compute_core_scalars(theta, omega, timestamps, points)
+    left_moved = compute_core_scalars(theta, omega, timestamps, moved)
 
     assert body["peak_rotation_phase"] == pytest.approx(0.70)
-    assert flipped["peak_rotation_phase"] == body["peak_rotation_phase"]
-    assert flipped["wrist_lead_p95"] == body["wrist_lead_p95"]
+    assert left_moved["wrist_lead_p95"] == body["wrist_lead_p95"]
 
 
 def test_peak_rotation_phase_is_the_body_frame_minimum():

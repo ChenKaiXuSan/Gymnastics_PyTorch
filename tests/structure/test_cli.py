@@ -41,7 +41,7 @@ def test_pseudo_gt_lists_its_three_commands():
 
 def test_fusion_lists_model_baselines_benchmarks_and_analysis():
     result = _run("fusion", "--help")
-    for command in ("train", "deterministic", "benchmark-freeman", "benchmark-unity", "analyze", "cohort-cycle", "rotation-aware"):
+    for command in ("train", "deterministic", "benchmark-freeman", "benchmark-unity", "cohort-cycle", "rotation-aware"):
         assert command in result.stdout
     assert FUSION_COMMANDS["train"][0] == "fusion.train"
 
