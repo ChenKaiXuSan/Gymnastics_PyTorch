@@ -328,3 +328,58 @@ def test_private_study_selects_validation_weights_even_after_retraining(tmp_path
         (folder / "epoch047-val_total0.0362.ckpt").touch()
         with pytest.raises(ValueError, match="multiple monitored"):
             fold_checkpoint(run, "fold_01", which="best")
+
+
+def test_metapose_stage_decisions_count_kept_stages_and_detect_a_dropped_last_attempt():
+    from fusion.external.published.metapose_s2 import stage_decisions
+
+    log = ["= STAGE 0 =", "0.017 inf", "keeping last because 0.017 < inf", "= STAGE 1 =", "retraining last because 0.027 > 0.017", "retraining last because 0.031 > 0.017"]
+    assert stage_decisions(log) == (1, True)
+    assert stage_decisions(log[:3] + ["keeping last because 0.015 < 0.017"]) == (2, False)
+    assert stage_decisions(["Epoch 1/30"]) == (0, False)
+
+
+def test_metapose_stage_models_are_counted_from_the_checkpoint_variables():
+    from fusion.external.published.metapose_s2 import stages_in_variables
+
+    names = ["_CHECKPOINTABLE_OBJECT_GRAPH", "models/0/main_mlp/layer_with_weights-0/bias/.ATTRIBUTES/VARIABLE_VALUE", "models/1/main_mlp/layer_with_weights-0/bias/.ATTRIBUTES/VARIABLE_VALUE", "optimizer/iter/.ATTRIBUTES/VARIABLE_VALUE"]
+    assert stages_in_variables(names) == 2
+    with pytest.raises(ValueError):
+        stages_in_variables(["models/1/main_mlp/kernel", "optimizer/iter"])
+    with pytest.raises(ValueError):
+        stages_in_variables(["optimizer/iter"])
+
+
+def test_metapose_training_exports_from_the_kept_solver_when_the_last_attempt_was_dropped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from fusion.external.published import metapose_s2
+
+    calls = {}
+    monkeypatch.setattr(metapose_s2, "assemble_fold", lambda directory, third_party, **kwargs: (directory / "opt_fold_01", np.arange(3), np.arange(4)))
+    monkeypatch.setattr(metapose_s2, "_run_trainer", lambda cmd, **kwargs: ["keeping last because 0.017 < inf", "keeping last because 0.015 < 0.017", "retraining last because 0.031 > 0.015"])
+    monkeypatch.setattr(metapose_s2, "run_predict", lambda directory, third_party, **kwargs: calls.update(kwargs) or directory / "s2_ts_fold_01.npz")
+    out = metapose_s2.run_trained(tmp_path, tmp_path, fold="fold_01", train_persons=["1"], test_persons=["2"], epochs_per_stage=30, patience=5, max_stages=3, loss="ts")
+    assert out == tmp_path / "s2_ts_fold_01.npz"
+    assert calls["weights"] == tmp_path / "s2_ts_fold_01_tb" / "model" and calls["stages"] == 2 and calls["loss"] == "ts"
+
+    # A run whose last attempt was kept keeps the script's own export.
+    calls.clear()
+    monkeypatch.setattr(metapose_s2, "_run_trainer", lambda cmd, **kwargs: ["keeping last because 0.017 < inf"])
+    monkeypatch.setattr(metapose_s2, "_load_preds", lambda preds: np.zeros((4, 17, 3), dtype=np.float32))
+    out = metapose_s2.run_trained(tmp_path, tmp_path, fold="fold_01", train_persons=["1"], test_persons=["2"], epochs_per_stage=30, patience=5, max_stages=3, loss="ts")
+    assert not calls and np.load(out)["pose"].shape == (4, 17, 3)
+
+
+def test_metapose_predict_reads_the_kept_solver_or_the_best_epoch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from fusion.external.published import metapose_pipeline
+
+    commands = []
+    monkeypatch.setattr(metapose_pipeline, "metapose_python", lambda: Path("python"))
+    monkeypatch.setattr(metapose_pipeline.subprocess, "run", lambda cmd, **kwargs: commands.append(cmd))
+    fold = tmp_path / "fold_02.json"
+    metapose_pipeline.run_stage2_predict(tmp_path, fold, loss="ts", source="kept")
+    metapose_pipeline.run_stage2_predict(tmp_path, fold, loss="fwd", stages=3)
+    weights = [cmd[cmd.index("--weights") + 1] for cmd in commands]
+    assert weights == [str(tmp_path / "s2_ts_fold_02_tb" / "model"), str(tmp_path / "s2_fold_02_best" / "model")]
+    assert [cmd[cmd.index("--stages") + 1] for cmd in commands] == ["0", "3"]
+    with pytest.raises(ValueError):
+        metapose_pipeline.run_stage2_predict(tmp_path, fold, source="last")

@@ -50,6 +50,7 @@ plus one point per hour waited (`sstat -f <request>` shows the breakdown);
 |---|---|
 | `external_published_qsub.sh` | one stage of one method on one dataset (`STAGE`, `DATASET`, optional `MODE`, `LOSS`) |
 | `external_trained_qsub.sh` | per-fold training of a supervised baseline (`METHOD`, `DATASET`, `FOLD`) |
+| `metapose_kept_export_qsub.sh` | MetaPose stage 2: export the test predictions again from the solver saved after the last kept stage, then evaluate (`DATASET`, `LOSSES`) |
 | `comparison_joints_qsub.sh` | re-score a finished method on the comparison joint set (`CMD="<args> --joints comparison12"`, `::` for spaces) |
 
 These jobs run the upstream checkouts in `src/fusion/external/third_party/`

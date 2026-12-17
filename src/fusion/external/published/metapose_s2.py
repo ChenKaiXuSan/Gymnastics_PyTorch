@@ -22,6 +22,13 @@ estimate and the optimum) and either
   optimum, so model selection is label-free too. Epochs per stage, patience
   and the number of stages are capped by the caller (the released Human3.6M
   schedule is 300 epochs x up to 10 stages, patience 50).
+  The script drops a stage whose validation metric got worse and retrains it,
+  but exports its predictions with the solver of the last attempt. When that
+  attempt was dropped, the export is repeated here from the solver the
+  script saved after the last stage it kept (``<run>_tb/model``).
+* ``--mode predict``: exports the fold's test predictions from saved weights
+  without training (``--weights``; the number of stages is read from the
+  checkpoint).
 
 Predicted 3D poses (H36M-17, bbox units of camera 0) are exported to
 ``s2.npz`` / ``s2_<fold>.npz`` together with the rows they belong to.
@@ -33,11 +40,13 @@ import argparse
 import json
 import multiprocessing
 import os
+import re
 import shutil
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import Iterable
 
 import numpy as np
 
@@ -164,6 +173,51 @@ COMMON_FLAGS = [
     "--debug_show_single_frame_pmpjes=false", "--debug_enable_check_numerics=false", "--standardize_init_best=false",
     "--main_mlp_spec=512,512,ccat,512,512,ccat,512",
 ]
+
+
+KEPT, DROPPED = "keeping last because", "retraining last because"  # the script's decision after every stage attempt
+
+
+def stage_decisions(lines: Iterable[str]) -> tuple[int, bool]:
+    """``(stages kept, last attempt dropped)`` from the output lines of ``train_metapose``.
+
+    The script prints one decision per stage attempt: it keeps the new stage
+    and saves the solver when the validation metric improved, and otherwise
+    drops the stage and trains it again.
+    """
+    decisions = [line.strip() for line in lines if line.startswith((KEPT, DROPPED))]
+    kept = sum(line.startswith(KEPT) for line in decisions)
+    return kept, bool(decisions) and decisions[-1].startswith(DROPPED)
+
+
+def stages_in_variables(names: Iterable[str]) -> int:
+    """Number of stage models among the variable names of a saved solver (``models/<i>/...``)."""
+    indices = {int(match.group(1)) for name in names if (match := re.match(r"models/(\d+)/", name))}
+    if not indices or indices != set(range(len(indices))):
+        raise ValueError(f"no consecutive stage models in the checkpoint (found {sorted(indices)})")
+    return len(indices)
+
+
+def checkpoint_stages(weights: Path) -> int:
+    """Number of stage models in a saved solver checkpoint."""
+    import tensorflow as tf
+
+    return stages_in_variables(name for name, _ in tf.train.list_variables(str(weights)))
+
+
+def _run_trainer(cmd: list[str], *, env: dict[str, str], cwd: str) -> list[str]:
+    """Run the script, pass its output through and return the stage decisions it printed."""
+    decisions: list[str] = []
+    with subprocess.Popen(cmd, env={**env, "PYTHONUNBUFFERED": "1"}, cwd=cwd, stdout=subprocess.PIPE, text=True, errors="replace", bufsize=1) as process:
+        assert process.stdout is not None
+        for line in process.stdout:
+            sys.stdout.write(line)
+            if line.startswith((KEPT, DROPPED)):
+                decisions.append(line.strip())
+        sys.stdout.flush()
+    if process.returncode:
+        raise subprocess.CalledProcessError(process.returncode, cmd)
+    return decisions
 
 
 def _load_preds(preds: Path) -> np.ndarray:
@@ -315,7 +369,12 @@ def run_trained(directory: Path, third_party: Path, *, fold: str, train_persons:
         shutil.rmtree(best)
     best.mkdir(parents=True)
     env = {**os.environ, "PYTHONPATH": str(third_party) + os.pathsep + os.environ.get("PYTHONPATH", ""), "METAPOSE_BEST_MODEL": str(best / "model")}
-    subprocess.run(cmd, check=True, env=env, cwd=str(third_party))
+    kept, dropped_last = stage_decisions(_run_trainer(cmd, env=env, cwd=str(third_party)))
+    if dropped_last:
+        # The script predicts with the solver of its last attempt, which still holds the stage it has just dropped.
+        # The solver it saved after the last kept stage is the model its own selection rule accepted.
+        print(f"[metapose-s2] {name}: the last stage attempt was dropped; exporting from the kept {kept}-stage solver", flush=True)
+        return run_predict(directory, third_party, fold=fold, train_persons=train_persons, test_persons=test_persons, loss=loss, weights=log_dir / "model", stages=kept, seed=seed)
     pose = _load_preds(preds)
     if len(pose) != len(test_rows):
         raise RuntimeError(f"stage 2 returned {len(pose)} predictions for {len(test_rows)} test frames")
@@ -328,8 +387,17 @@ def run_trained(directory: Path, third_party: Path, *, fold: str, train_persons:
     return out
 
 
-def run_predict(directory: Path, third_party: Path, *, fold: str, train_persons: list[str], test_persons: list[str], loss: str, weights: Path, stages: int = 1, seed: int = 0) -> Path:
-    """Predict the test subjects with an already trained stage-2 checkpoint (``--epochs_per_stage=0`` path)."""
+def run_predict(directory: Path, third_party: Path, *, fold: str, train_persons: list[str], test_persons: list[str], loss: str, weights: Path, stages: int = 0, seed: int = 0) -> Path:
+    """Predict the test subjects with an already trained stage-2 checkpoint (``--epochs_per_stage=0`` path).
+
+    ``stages=0`` reads the number of stage models from the checkpoint. An
+    explicit number must agree with it: the script would otherwise restore
+    a truncated solver without complaint.
+    """
+    saved = checkpoint_stages(weights)
+    if stages and int(stages) != saved:
+        raise ValueError(f"{weights} holds {saved} stage model(s), not {stages}")
+    stages = saved
     dataset_dir, _, test_rows = assemble_fold(directory, third_party, fold=fold, train_persons=train_persons, test_persons=test_persons, seed=seed)
     name = run_name(fold, loss)
     log_dir, preds = directory / f"{name}_predict_tb", directory / f"{name}_preds"
@@ -348,7 +416,7 @@ def run_predict(directory: Path, third_party: Path, *, fold: str, train_persons:
     if finite < 0.99:
         raise RuntimeError(f"{name}: non-finite poses on {100 * (1 - finite):.1f} % of the test frames")
     out = directory / f"{name}.npz"
-    np.savez_compressed(out, pose=pose, rows=np.asarray(test_rows, dtype=np.int64), loss=np.array(loss), stages=np.array(stages))
+    np.savez_compressed(out, pose=pose, rows=np.asarray(test_rows, dtype=np.int64), loss=np.array(loss), stages=np.array(stages), weights=np.array(f"{weights.parent.name}/{weights.name}"))
     print(f"[metapose-s2] {name}: {len(pose)} test predictions from {weights} ({stages} stage(s)) -> {out}")
     return out
 
@@ -359,8 +427,8 @@ def main(argv=None) -> int:
     parser.add_argument("--release-root", type=Path, required=True)
     parser.add_argument("--third-party", type=Path, required=True)
     parser.add_argument("--mode", choices=("released", "shards", "train", "predict"), default="train")
-    parser.add_argument("--weights", type=Path, default=None, help="predict mode: trained checkpoint prefix (e.g. s2_ts_fold_01_best/model)")
-    parser.add_argument("--stages", type=int, default=1, help="predict mode: number of stage models in the checkpoint")
+    parser.add_argument("--weights", type=Path, default=None, help="predict mode: trained checkpoint prefix (e.g. s2_ts_fold_01_tb/model, the solver saved after the last kept stage)")
+    parser.add_argument("--stages", type=int, default=0, help="predict mode: number of stage models in the checkpoint (0 = read it from the checkpoint)")
     parser.add_argument("--fold", default=None, help="fold name (train mode)")
     parser.add_argument("--fold-json", type=Path, default=None, help="fold file with train / test subject lists (train mode)")
     parser.add_argument("--workers", type=int, default=8, help="shard writer processes")
