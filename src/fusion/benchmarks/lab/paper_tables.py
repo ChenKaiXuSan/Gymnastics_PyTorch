@@ -50,14 +50,14 @@ ZH = {
     "Other minus model [95% CI]": "对方减模型 [95% CI]", "Reference split-half difference": "参考的两半相机差异", "Reported as": "报告结论",
     "within the reference's noise": "在参考噪声之内", "lower error than this source in this sample": "本样本中误差低于该来源", "no lower error was observed": "未观察到更低的误差",
     "mixed": "不一致", "Scored against": "评分所用参考", "10-camera reference": "十相机参考", "two-view, estimated": "双视角，估计的相对位姿",
-    "two-view, calibrated": "双视角，标定的相对位姿", "Two-view, estimated relative pose (private recipe)": "双视角，估计的相对位姿（私有数据的做法）",
+    "two-view, calibrated": "双视角，标定的相对位姿", "Two-view, estimated relative pose": "双视角，估计的相对位姿",
     "Two-view, calibrated relative pose": "双视角，标定的相对位姿", "Abs. difference": "绝对差", "Signed difference": "有符号差", "Its mean": "其均值", "10-camera mean": "十相机均值",
     "Comparison": "比较", "Measurement": "测量方式", "native (primary)": "原生采样（主分析）", "every second frame": "隔帧抽取", "100 ms Savitzky-Golay": "100 ms Savitzky--Golay",
     "All ten cameras (per frame) against the packaged reference": "十台相机逐帧重建 对 发布的参考", "Half A against half B": "相机半组 A 对 半组 B",
     "Estimator": "估计器", "Estimates": "估计次数", "Mean signed error": "平均有符号误差", "Mean abs. error": "平均绝对误差", "Max abs. error": "最大绝对误差",
     "Within 1 frame (%)": "1 帧以内 (%)", "Within 2 frames (%)": "2 帧以内 (%)", "Keypoint DTW": "关键点 DTW", "Audio envelope cross-correlation": "音频包络互相关",
-    "Chosen by the pipeline's rule": "流程规则选用", "Shift (frames)": "偏移（帧）", "ROM error, prior": "ROM 误差，先验", "ROM error, model": "ROM 误差，模型",
-    "Speed error, prior": "角速度误差，先验", "Speed error, model": "角速度误差，模型", "Jerk error, prior": "急动度误差，先验", "Jerk error, model": "急动度误差，模型",
+    "Chosen by the pipeline's rule": "流程规则选用", "Shift (frames)": "偏移（帧）", "ROM error, prior ($^\\circ$)": "ROM 误差，先验 ($^\\circ$)", "ROM error, model ($^\\circ$)": "ROM 误差，模型 ($^\\circ$)",
+    "Speed error, prior ($^\\circ$/s)": "角速度误差，先验 ($^\\circ$/s)", "Speed error, model ($^\\circ$/s)": "角速度误差，模型 ($^\\circ$/s)", "Jerk error, prior": "急动度误差，先验", "Jerk error, model": "急动度误差，模型",
     "PA-MPJPE, prior (mm)": "PA-MPJPE，先验 (mm)", "PA-MPJPE, model (mm)": "PA-MPJPE，模型 (mm)", "Quantity (deg, body frame)": "量（度，身体坐标系）",
     "Private, median [5th, 95th]": "私有数据，中位数 [5\\%, 95\\%]", "Private range": "私有数据范围", "View A: horizontal angle to the antero-posterior axis": "视角 A：与前后轴的水平夹角",
     "View A: elevation": "视角 A：仰角", "View B: horizontal angle to the antero-posterior axis": "视角 B：与前后轴的水平夹角", "View B: elevation": "视角 B：仰角",
@@ -75,7 +75,8 @@ ZH = {
     "Both views: limb $>$ 60$^\\circ$ off": "两个视角：肢段偏离超过 60$^\\circ$", "no such frames": "无此类帧", "n/a": "--", "Lowest at": "最低点",
 }
 SOURCE_LABELS = {"One view: limb > 60 deg off": "One view: limb $>$ 60$^\\circ$ off", "Worse view > 2x better": "Worse view $>$ 2$\\times$ better", "Both views: limb > 60 deg off": "Both views: limb $>$ 60$^\\circ$ off",
-                 "Prior": "Prior alone", "Kalman-RTS fusion": "Kalman--RTS fusion", "ROM (deg)": "ROM ($^\\circ$)", "Speed P95 (deg/s)": "Speed P95 ($^\\circ$/s)"}
+                 "Prior": "Prior alone", "Kalman-RTS fusion": "Kalman--RTS fusion", "ROM (deg)": "ROM ($^\\circ$)", "Speed P95 (deg/s)": "Speed P95 ($^\\circ$/s)",
+                 "Two-view, estimated relative pose (private recipe)": "Two-view, estimated relative pose"}
 POSE_ROWS = ("view_a", "view_b", "same_aa_frozen", "same_bb_frozen", "same_aa_retrained", "same_bb_retrained", "avg_body_current", "kalman_rts_body_fusion", "jitter_weighted_body_average", "canonpose", "metapose_s1", "prior", "model", "model_matched", "mdvpose", "mhformer", "videopose3d_trained", "model_refsup")
 #: Blocks of the main table within which the lowest error is set in bold.
 BLOCKS = (("view_a", "view_b", "same_aa_frozen", "same_bb_frozen", "same_aa_retrained", "same_bb_retrained", "avg_body_current", "kalman_rts_body_fusion", "jitter_weighted_body_average", "canonpose", "metapose_s1", "prior", "model"), ("mdvpose", "mhformer", "videopose3d_trained", "model_refsup"))
@@ -267,7 +268,7 @@ def sync_tables(estimation: dict | None, sensitivity: dict | None, zh: bool) -> 
     (h1, r1), (_, r2) = tables[0], tables[-1]
     keep = [0, 1, 2, 3, 5, 6, 7]
     first = tabular([h1[i] for i in keep], [[r[i] for i in keep] for r in r1], zh=zh, align="lrrrrrr")
-    header = ["Shift (frames)", "Cycles", "ROM error, prior", "ROM error, model", "Speed error, prior", "Speed error, model", "Jerk error, prior", "Jerk error, model", "PA-MPJPE, prior (mm)", "PA-MPJPE, model (mm)"]
+    header = ["Shift (frames)", "Cycles", "ROM error, prior ($^\\circ$)", "ROM error, model ($^\\circ$)", "Speed error, prior ($^\\circ$/s)", "Speed error, model ($^\\circ$/s)", "Jerk error, prior", "Jerk error, model", "PA-MPJPE, prior (mm)", "PA-MPJPE, model (mm)"]
     return first, tabular(header, r2, zh=zh, align="r" * 10)
 
 
