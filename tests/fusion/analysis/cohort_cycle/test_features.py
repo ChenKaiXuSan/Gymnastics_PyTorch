@@ -230,3 +230,64 @@ def test_extract_publication_writes_cycle_person_qc_and_phase_artifacts(
         deterministic_output / "cycle_features.csv"
     )
     assert set(deterministic_cycles["pose_source"]) == {"deterministic"}
+
+
+def test_phase_curves_keep_the_body_frame_sign(tmp_path: Path):
+    """A cycle whose negative excursion dominates must not be flipped in the curves.
+
+    The scalar descriptors orient each cycle by its dominant excursion; the
+    phase curves keep the body-frame sign so that participants' curves can be
+    pooled (flipping near-symmetric cycles scrambled the cohort curves).
+    """
+    publication = tmp_path / "oof"
+    timestamps = np.linspace(0.0, 2.0, 101)
+    wave = np.sin(2.0 * np.pi * timestamps / 2.0)
+    theta = np.where(wave > 0.0, wave, 1.5 * wave)  # negative excursion larger
+    omega = np.gradient(theta, timestamps)
+    rows = []
+    for cycle_index in range(4):
+        cycle_id = f"cycle_{cycle_index:03d}"
+        cycle_root = publication / "person_1" / cycle_id
+        cycle_root.mkdir(parents=True)
+        pose = _rotating_pose(theta)
+        np.savez_compressed(
+            cycle_root / "prediction.npz",
+            kpts_body=_upright_pose(101),
+            kpts_face_canonical=pose,
+            kpts_side_canonical=pose,
+            theta_fused_rad=theta,
+            omega_fused_rad_s=omega,
+            timestamps=timestamps,
+            frame_valid=np.ones(101, dtype=bool),
+            joint_valid=np.ones((101, 70), dtype=bool),
+            face_map=np.arange(101) + cycle_index * 101,
+        )
+        rows.append(
+            {
+                "person_id": "1",
+                "cohort": "elderly",
+                "outer_fold": "0",
+                "cycle_id": cycle_id,
+                "prediction_path": f"person_1/{cycle_id}/prediction.npz",
+            }
+        )
+    with (publication / "oof_provenance.csv").open(
+        "w", encoding="utf-8", newline=""
+    ) as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    output = tmp_path / "features"
+
+    extract_publication_features(publication, output)
+
+    phase = np.load(output / "phase_curves.npz")
+    expected = np.interp(np.linspace(0.0, 2.0, 101), timestamps, theta)
+    assert phase["theta"][0] == pytest.approx(expected, abs=1e-9)
+    assert phase["omega"][0][:10].mean() > 0.0
+    cycles = pd.read_csv(output / "cycle_features.csv")
+    assert cycles["peak_rotation_phase"].iloc[0] == pytest.approx(
+        peak_rotation_phase(-expected)
+    )
+    manifest = (output / "feature_manifest.json").read_text(encoding="utf-8")
+    assert '"phase_curve_orientation": "body_frame"' in manifest

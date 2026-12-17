@@ -71,6 +71,15 @@ class CycleFeatures:
     values: Mapping[str, float | None]
 
 
+# Phase curves (``phase_curves.npz``) are oriented by the body frame: the raw
+# sign of the pelvis-to-shoulder angle, the same for every cycle, with the
+# lagging-wrist curve taken from the wrist that lags positive rotation (the
+# right wrist). Until 2026-12-17 they used each cycle's dominant-excursion
+# sign, which flips almost at random when the two excursions are nearly equal.
+PHASE_CURVE_ORIENTATION = "body_frame"
+BODY_FRAME_DIRECTION = 1
+
+
 def axial_rotation_from_pose(kpts_body: np.ndarray) -> np.ndarray:
     """Derive pelvis-to-shoulder axial rotation in the canonical x-z plane."""
     points = np.asarray(kpts_body, dtype=np.float64)
@@ -489,13 +498,19 @@ def extract_publication_features(
                         kpts_clean,
                         direction_sign=direction_sign,
                     )
+                    # Phase curves keep the body-frame sign, the same for
+                    # every cycle (cycles start at the same extreme of the
+                    # right-wrist azimuth), so that curves can be pooled and
+                    # compared across participants. The scalar descriptors
+                    # above and the peak phase below keep the dominant-
+                    # excursion orientation of ``align_rotation_direction``.
                     theta_phase = phase_normalize(
-                        aligned_theta,
+                        np.unwrap(theta_clean),
                         timestamps,
                         points=phase_points,
                     )
                     omega_phase = phase_normalize(
-                        omega_clean * direction_sign,
+                        omega_clean,
                         timestamps,
                         points=phase_points,
                     )
@@ -507,7 +522,7 @@ def extract_publication_features(
                     wrist_phase = phase_normalize(
                         wrist_lead_trajectory(
                             kpts_clean,
-                            direction_sign,
+                            BODY_FRAME_DIRECTION,
                         ),
                         timestamps,
                         points=phase_points,
@@ -518,7 +533,13 @@ def extract_publication_features(
                         points=phase_points,
                     )
                     scalar_values["peak_rotation_phase"] = (
-                        peak_rotation_phase(theta_phase)
+                        peak_rotation_phase(
+                            phase_normalize(
+                                aligned_theta,
+                                timestamps,
+                                points=phase_points,
+                            )
+                        )
                     )
                     values.update(scalar_values)
                     phase_index = len(phase_records)
@@ -641,6 +662,7 @@ def extract_publication_features(
         manifest = {
             "schema_version": 1,
             "pose_source": pose_source,
+            "phase_curve_orientation": PHASE_CURVE_ORIENTATION,
             "source_provenance_sha256": sha256_file(provenance_path),
             "outputs": {
                 path.name: sha256_file(path)
