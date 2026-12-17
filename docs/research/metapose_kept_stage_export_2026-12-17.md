@@ -107,47 +107,11 @@ Paired statistics over the 137 participants, 12 joints, ours 18.3 mm
 
 The other eight private comparisons are unchanged. Stage 1 (43.4 mm) stays
 more accurate than stage 2 in all 137 participants (mean difference
-10.9 mm), so main Table 2 and the choice of stage 1 stand. Both
+10.9 mm), so main Table 2 and the choice of stage 1 stand. All three
 expectations held.
 
 `local/runs/external_published/stats/paper_gymnastics_all.json` was
-regenerated. The older statistics files of the private data
-(`gymnastics_*.json`, `v1_2_gymnastics_*.json`) still contain the earlier
-export and are not used in the paper.
-
-## Result (job 381345, 17 December 2026)
-
-Both controls passed. The re-export of `fwd` folds 1, 4 and 5 is identical
-to the earlier export (largest absolute difference 0). The statistics
-command reproduced the stored file exactly before any file changed.
-
-Test metric of the restored solvers against the stage-1 optimum, folds 1 to
-5: `ts` 0.018, 0.018, 0.017, 0.017, 0.018 (earlier export 0.022, 0.032,
-0.032, 0.030, 0.045); `fwd` folds 2 and 3: 0.078 and 0.027 (0.104 and
-0.029).
-
-| Private recordings, PA-MPJPE (mm) | Earlier export | Kept solver |
-|---|---:|---:|
-| `ts`, 12 joints, participant mean | 75.6 | 54.3 |
-| `ts`, 12 joints, folds | 61.9 / 75.3 / 76.6 / 70.6 / 93.3 | 51.0 / 57.6 / 51.9 / 53.8 / 56.6 |
-| `ts`, 14 joints, fold mean ± SD | 76.9 ± 9.1 | 55.1 ± 2.2 |
-| `fwd`, 14 joints, fold mean ± SD | 127.8 ± 51.4 | 113.7 ± 25.3 |
-| `fwd`, 14 joints, folds | 93.5 / 228.2 / 97.2 / 123.9 / 96.4 | 93.5 / 159.1 / 95.5 / 123.9 / 96.4 |
-
-Paired comparison with our model (137 participants, 18.3 mm): stage 2
-54.3 mm, difference +36.00 [+34.52, +37.44] mm, ours better in 137 of 137,
-Holm-adjusted p = 2.8e-23 (earlier +57.33 [+55.18, +59.50]). The other
-eight rows did not change.
-
-Stage 1 (43.4 mm) is more accurate than stage 2 in 137 of 137 participants,
-so main Table 2 and the choice to report stage 1 stand. All three
-expectations held.
-
-Files: `summary_s2.json`, `summary_s2_ts.json`, `summary_s2_ts_12joints.json`
-and the new `summary_s2_12joints.json` under
-`local/runs/external_published/metapose/gymnastics/`; statistics in
-`local/runs/external_published/stats/paper_gymnastics_all.json`. The older
-private statistics files that read the stage-2 summary (`gymnastics_all`,
-`gymnastics_vs_external`, `v1_2_gymnastics_all`, `v1_2_gymnastics_table1`)
-were refreshed after a control run with the archived summary returned their
-stored numbers. Job log: `local/runs/external_published/joblogs/metapose_kept_export_gymnastics.log`.
+regenerated. The older private statistics files that read the stage-2
+summary (`gymnastics_all`, `gymnastics_vs_external`, `v1_2_gymnastics_all`,
+`v1_2_gymnastics_table1`; not used in the paper) were refreshed as well,
+after a control run with the archived summary returned their stored numbers.
