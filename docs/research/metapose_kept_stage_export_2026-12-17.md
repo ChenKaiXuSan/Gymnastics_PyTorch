@@ -75,3 +75,42 @@ variant is revisited with the author before any text changes.
 
 The training path now repeats the export from the kept solver whenever the
 last attempt was dropped, so later runs do not need this step.
+
+## Result (job 381345, 17 December 2026, 10:26 to 11:02 JST)
+
+Controls
+
+* `fwd` folds 1, 4 and 5: the re-exported predictions are identical to the
+  earlier export (largest absolute difference 0). Fold errors stay at 93.5,
+  123.9 and 96.4 mm.
+* The statistics command reproduced the existing private statistics file
+  exactly before the export.
+* Test metric of the restored solvers against the stage-1 optimum, folds 1
+  to 5: `ts` 0.018, 0.018, 0.017, 0.017, 0.018 (the dropped attempts gave
+  0.022, 0.032, 0.032, 0.030, 0.045); `fwd` 0.029, 0.078, 0.027, 0.047, 0.027.
+
+Private recordings, PA-MPJPE in mm (fold mean ± SD over five folds)
+
+| Run | Joints | Last attempt (earlier) | Kept solver | Folds, kept solver |
+|---|---:|---:|---:|---|
+| `ts` | 12 | 75.5 ± 10.3 | 54.2 ± 2.6 | 51.0 / 57.6 / 51.9 / 53.8 / 56.6 |
+| `ts` | 14 | 76.9 ± 9.1 | 55.1 ± 2.2 | 53.5 / 58.8 / 52.7 / 54.2 / 56.5 |
+| `fwd` | 14 | 127.8 ± 51.4 | 113.7 ± 25.3 | 93.5 / 159.1 / 95.5 / 123.9 / 96.4 |
+| `fwd` | 12 | not evaluated | 113.8 ± 21.0 | 96.7 / 148.9 / 97.7 / 127.5 / 98.4 |
+
+Paired statistics over the 137 participants, 12 joints, ours 18.3 mm
+
+| Comparison | Theirs | Diff [95 % CI] | Ours better | p_Holm |
+|---|---:|---|---:|---:|
+| MetaPose stage 2 (`ts`), earlier export | 75.6 | +57.33 [+55.18, +59.50] | 137/137 | 2.8e-23 |
+| MetaPose stage 2 (`ts`), kept solver | 54.3 | +36.00 [+34.52, +37.44] | 137/137 | 2.8e-23 |
+
+The other eight private comparisons are unchanged. Stage 1 (43.4 mm) stays
+more accurate than stage 2 in all 137 participants (mean difference
+10.9 mm), so main Table 2 and the choice of stage 1 stand. Both
+expectations held.
+
+`local/runs/external_published/stats/paper_gymnastics_all.json` was
+regenerated. The older statistics files of the private data
+(`gymnastics_*.json`, `v1_2_gymnastics_*.json`) still contain the earlier
+export and are not used in the paper.

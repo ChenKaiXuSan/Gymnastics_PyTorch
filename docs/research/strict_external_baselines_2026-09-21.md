@@ -127,7 +127,7 @@ whose training is identical to v1.2. v1.1 is kept as an archived row.
 | VideoPose3D-243 trained | 3D ref | n/a | 46.3 ± 5.8 | 27.1 ± 2.5 |
 | CanonPose | none | 28.0 ± 0.9 | 53.4 ± 4.3 | 103.9 ± 18.3 |
 | MetaPose stage 1 | none | 43.3 ± 0.9 | 55.9 ± 5.0 | 58.6 ± 4.0 |
-| MetaPose stage 2 (`ts`) | none | 75.5 ± 10.3 | 68.4 ± 1.5 | 66.6 ± 5.3 |
+| MetaPose stage 2 (`ts`) | none | 54.2 ± 2.6 (kept solver, re-exported 2026-12-17; earlier export 75.5 ± 10.3) | 68.4 ± 1.5 | 66.6 ± 5.3 |
 | VideoPose3D H36M checkpoint, zero-shot (appendix) | -- | n/a | 83.8 ± 6.4 | 49.4 ± 2.4 |
 | Single view (face) | -- | 31.7 ± 1.0 | 48.6 ± 4.5 | 53.2 ± 4.0 |
 
@@ -153,7 +153,7 @@ Gymnastics, 137 participants:
 | v1.1 (archived) | 19.5 | 18.3 | +1.19 [+0.95, +1.46] | 114/137 | 4.7e-19 |
 | CanonPose | 28.2 | 18.3 | +9.94 [+9.15, +10.73] | 137/137 | 2.2e-23 |
 | MetaPose S1 | 43.4 | 18.3 | +25.09 [+23.52, +26.65] | 136/137 | 2.2e-23 |
-| MetaPose S2-ts | 75.6 | 18.3 | +57.33 [+55.18, +59.50] | 137/137 | 2.2e-23 |
+| MetaPose S2-ts (kept solver, re-exported 2026-12-17; the earlier export gave 75.6, +57.33 [+55.18, +59.50]) | 54.3 | 18.3 | +36.00 [+34.52, +37.44] | 137/137 | 2.2e-23 |
 | Face view | 31.9 | 18.3 | +13.65 [+13.01, +14.28] | 137/137 | 2.2e-23 |
 | Side view | 37.7 | 18.3 | +19.46 [+18.70, +20.24] | 137/137 | 2.2e-23 |
 
@@ -226,8 +226,8 @@ is ahead of MHFormer +1.59 and VideoPose3D +1.91 (6/8, n.s.).
 | CanonPose, trained per fold, `canonical_average` | none | **30.0 ± 0.9** (13 j) | 53.4 ± 4.3 (12 j) | 102.8 ± 18.1 (13 j; folds 128.2 / 111.9 / 73.8 / 94.5 / 105.3) |
 | CanonPose, `per_view` | none | 37.6 ± 1.4 | 62.9 ± 3.7 | 102.7 ± 21.3 (12 j) |
 | MetaPose stage 1 (optimisation only, a published ablation) | none | 44.3 ± 0.9 (14 j) | 55.7 ± 4.8 (13 j) | running |
-| MetaPose stage 2 trained, README default `fwd` objective | none | 127.8 ± 51.4 | not run (stage 1 crashes in cuSOLVER `gesvd`; the worst variant on the private data) | -- |
-| MetaPose stage 2 trained, `ts` (student of stage 1) | none | 76.9 ± 9.1 | 68.0 ± 1.6 (13 j; folds 65.5 / 66.7 / 69.2 / 69.2 / 69.6) | running |
+| MetaPose stage 2 trained, README default `fwd` objective | none | 113.7 ± 25.3 (kept solver, re-exported 2026-12-17; earlier export 127.8 ± 51.4) | not run (stage 1 crashes in cuSOLVER `gesvd`; the worst variant on the private data) | -- |
+| MetaPose stage 2 trained, `ts` (student of stage 1) | none | 55.1 ± 2.2 (kept solver, re-exported 2026-12-17; earlier export 76.9 ± 9.1) | 68.0 ± 1.6 (13 j; folds 65.5 / 66.7 / 69.2 / 69.2 / 69.6) | running |
 | MHFormer-81, trained per fold, `procrustes_average` | 3D reference | n/a (no independent reference) | 44.1 ± 6.2 (13 j; folds 40.5 / 35.9 / 54.0 / 47.5 / 42.8) | 29.6 ± 2.4 (14 j; folds 30.8 / 28.7 / 33.6 / 26.7 / 28.2) |
 | MHFormer-81, `per_view` | 3D reference | n/a | 51.0 ± 5.5 | 29.2 ± 2.4 (12 j) |
 | MDVPose, trained per fold (30 epochs), `procrustes_average` | 3D reference | n/a | **40.3 ± 6.5** (13 j; folds 35.7 / 33.1 / 51.4 / 43.5 / 38.0) | **24.4 ± 2.0** (14 j; folds 22.4 / 23.4 / 27.3 / 22.5 / 26.4) |
